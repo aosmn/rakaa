@@ -24,7 +24,7 @@ _Started ahead of `m1-04`'s formal go/no-go closing, by explicit decision — se
 - [x] [m2-05-golden-trace-harness.md](m2-05-golden-trace-harness.md) — Golden-trace regression test harness (4 tests: 3 per-trace exact-event-sequence checks against hand-verified golden files + 1 aggregate accuracy gate; currently 100% accuracy / 0 false rakaat across 3 traces; regression-catching verified by deliberately corrupting a golden file and confirming only that trace's test failed)
 
 ## Epic M3 — Live session vertical slice
-- [m3-01-session-service.md](m3-01-session-service.md) — Foreground SessionService + wake lock
+- [x] [m3-01-session-service.md](m3-01-session-service.md) — Foreground SessionService + wake lock (new `DetectionPipeline` in `core-detection` wires the real M2 chain live, reused by golden-trace tests too; 7 `SessionRepositoryTest` + 7 Robolectric `SessionServiceTest` cases; not yet verified on a real device — see its notes)
 - [m3-02-dnd-controller.md](m3-02-dnd-controller.md) — DND save/set/restore
 - [m3-03-minimal-session-flow.md](m3-03-minimal-session-flow.md) — Start → Session → Summary (interactive only)
 

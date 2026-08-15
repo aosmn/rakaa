@@ -26,12 +26,12 @@ suspend fun buildGoldenCalibrationProfile(): CalibrationProfile {
 }
 
 /**
- * Runs the real `GravityEstimator` -> `WindowFeatureExtractor` ->
- * `CalibrationMatcher` -> `PrayerStateMachine` chain over a committed trace,
- * driving the state machine's clock off each window's own timestamp (there's
- * no real-time wall clock in a JVM test) — the direct, end-to-end proof of
- * what the production pipeline actually does with real sensor data, not just
- * isolated windows in isolation.
+ * Runs the real production [DetectionPipeline] over a committed trace — the
+ * direct, end-to-end proof of what the production pipeline actually does with
+ * real sensor data, not just isolated windows in isolation. Used by both
+ * [CalibrationMatcherRealTraceTest] and [GoldenTraceTest], so the same class
+ * `SessionService` (m3-01) uses in production is what's under test here too,
+ * not a second hand-assembled copy of the 4-stage composition.
  */
 suspend fun runFullPipeline(
     fileName: String,
@@ -40,19 +40,8 @@ suspend fun runFullPipeline(
 ): List<PrayerEvent> {
     val matcher = CalibrationMatcher(profile)
     val samples = loadTrace(fileName)
-    val gravityVectors = GravityEstimator().estimate(samples.asFlow())
-    val windows = WindowFeatureExtractor().extract(gravityVectors).toList()
-
-    var currentNanos = windows.first().windowStartNanos
-    val clock = Clock { currentNanos }
-    val stateMachine = PrayerStateMachine(clock, prayerType)
-
-    val events = mutableListOf<PrayerEvent>()
-    for (window in windows) {
-        currentNanos = window.windowStartNanos
-        events += stateMachine.onPostureClassified(matcher.classify(window).posture)
-    }
-    return events
+    val pipeline = DetectionPipeline(matcher, prayerType)
+    return pipeline.process(samples.asFlow()).toList()
 }
 
 /**

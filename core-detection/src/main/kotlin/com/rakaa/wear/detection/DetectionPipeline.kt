@@ -1,0 +1,52 @@
+package com.rakaa.wear.detection
+
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
+
+/**
+ * Composes the full detection chain end to end (`PLAN.md` §3 pipeline diagram):
+ * raw accelerometer samples -> gravity vector -> windowed features -> posture
+ * classification -> prayer events. The one seam every consumer (`SessionService`,
+ * golden-trace tests) goes through, rather than re-assembling the 4 stages by hand.
+ *
+ * [PrayerStateMachine]'s [Clock] is driven by each window's own timestamp, not
+ * real wall-clock time — correct for both offline replay of a pre-recorded trace
+ * (there's no "now" to read) and for live sessions under batched sensor mode
+ * (`PLAN.md` A7): a window's timestamp reflects when its samples were actually
+ * captured, which is what the state machine's timing rules must judge sustained
+ * holds and jalsa gaps against, not whenever a batched burst happens to be
+ * delivered for processing.
+ *
+ * [classifier] is a stateless dependency; [prayerType] seeds an internally-owned
+ * [PrayerStateMachine]. Unlike [GravityEstimator]/[WindowFeatureExtractor], a
+ * single [DetectionPipeline] instance is meant for exactly one session's worth of
+ * samples, not concurrent reuse — matching [PrayerStateMachine]'s own contract.
+ */
+class DetectionPipeline(
+    private val classifier: PostureClassifier,
+    private val prayerType: PrayerType,
+    private val gravityEstimator: GravityEstimator = GravityEstimator(),
+    private val windowFeatureExtractor: WindowFeatureExtractor = WindowFeatureExtractor(),
+) {
+    fun process(samples: Flow<AccelSample>): Flow<PrayerEvent> =
+        flow {
+            var currentWindowNanos = 0L
+            // Constructed lazily, on the first window, not eagerly here: PrayerStateMachine
+            // captures clock.nowNanos() once at construction (as its inactivity-timeout
+            // baseline) — building it before currentWindowNanos holds a real timestamp
+            // would seed that baseline at 0, which is far enough in the past to make the
+            // very first window spuriously fire InactivityTimeout.
+            var stateMachine: PrayerStateMachine? = null
+
+            val gravityVectors = gravityEstimator.estimate(samples)
+            val windows = windowFeatureExtractor.extract(gravityVectors)
+            windows.collect { window ->
+                currentWindowNanos = window.windowStartNanos
+                val machine =
+                    stateMachine ?: PrayerStateMachine(clock = Clock { currentWindowNanos }, prayerType = prayerType)
+                        .also { stateMachine = it }
+                val posture = classifier.classify(window).posture
+                machine.onPostureClassified(posture).forEach { event -> emit(event) }
+            }
+        }
+}

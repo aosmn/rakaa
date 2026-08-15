@@ -1,0 +1,160 @@
+package com.rakaa.wear.session
+
+import android.Manifest
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.Service
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.pm.ServiceInfo
+import android.os.Build
+import android.os.IBinder
+import android.os.PowerManager
+import androidx.core.content.ContextCompat
+import com.rakaa.wear.R
+import com.rakaa.wear.detection.CalibrationMatcher
+import com.rakaa.wear.detection.DetectionPipeline
+import com.rakaa.wear.detection.PrayerType
+import com.rakaa.wear.detection.defaultCalibrationProfile
+import com.rakaa.wear.sensors.SensorPipeline
+import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+
+/**
+ * Foreground service owning a live prayer session: wires [SensorPipeline] into
+ * the real [DetectionPipeline] and forwards emitted events to [SessionRepository]
+ * (`PLAN.md` §3). Started via intent from tile/UI (the tile itself is m5-05; the
+ * intent contract here is deliberately minimal — just enough for m3-03 to build
+ * the real Start screen against).
+ *
+ * Deliberately thin: DND (m3-02), haptics (m4-05), and the step-detector/button/
+ * timeout session-end triggers (m4-04) are separate stories layered onto this
+ * same service later, not built here.
+ */
+@AndroidEntryPoint
+class SessionService : Service() {
+    @Inject
+    lateinit var sensorPipeline: SensorPipeline
+
+    @Inject
+    lateinit var sessionRepository: SessionRepository
+
+    private val scope = CoroutineScope(SupervisorJob())
+    private var collectJob: Job? = null
+    private var wakeLock: PowerManager.WakeLock? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        startForegroundCompat()
+        acquireWakeLock()
+    }
+
+    override fun onStartCommand(
+        intent: Intent?,
+        flags: Int,
+        startId: Int,
+    ): Int {
+        if (collectJob == null) {
+            val prayerType = intent.readPrayerType()
+            sessionRepository.startSession(prayerType)
+
+            val pipeline = DetectionPipeline(CalibrationMatcher(defaultCalibrationProfile), prayerType)
+            val samples = sensorPipeline.accelSamples(maxReportLatencyUs = HAPTICS_LATENCY_US)
+            collectJob =
+                scope.launch {
+                    pipeline.process(samples).collect { event -> sessionRepository.onEvent(event) }
+                }
+        }
+        return START_STICKY
+    }
+
+    override fun onDestroy() {
+        collectJob?.cancel()
+        scope.cancel()
+        releaseWakeLock()
+        sessionRepository.endSession()
+        super.onDestroy()
+    }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    /**
+     * Health type on API 34+ (per `PLAN.md` A6/§3), falling back to plain on
+     * 30-33 or if ACTIVITY_RECOGNITION isn't granted yet.
+     */
+    private fun startForegroundCompat() {
+        val notification = buildNotification()
+        val canUseHealthType =
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
+                ContextCompat.checkSelfPermission(this, Manifest.permission.ACTIVITY_RECOGNITION) ==
+                PackageManager.PERMISSION_GRANTED
+        if (canUseHealthType) {
+            startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_HEALTH)
+        } else {
+            startForeground(NOTIFICATION_ID, notification)
+        }
+    }
+
+    private fun acquireWakeLock() {
+        val powerManager = getSystemService(PowerManager::class.java)
+        wakeLock =
+            powerManager.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, WAKE_LOCK_TAG).apply {
+                // A generous crash-recovery backstop, not the normal release path (that's
+                // onDestroy) -- Android's own guidance against ever calling acquire()
+                // without a timeout, so a missed release can't drain the battery forever.
+                acquire(MAX_SESSION_DURATION_MS)
+            }
+    }
+
+    private fun releaseWakeLock() {
+        wakeLock?.let { if (it.isHeld) it.release() }
+        wakeLock = null
+    }
+
+    private fun buildNotification(): Notification {
+        val manager = getSystemService(NotificationManager::class.java)
+        if (manager.getNotificationChannel(CHANNEL_ID) == null) {
+            val channelName = getString(R.string.session_notification_channel)
+            manager.createNotificationChannel(
+                NotificationChannel(CHANNEL_ID, channelName, NotificationManager.IMPORTANCE_LOW),
+            )
+        }
+        return Notification
+            .Builder(this, CHANNEL_ID)
+            .setContentTitle(getString(R.string.session_notification_title))
+            // Placeholder system icon, matching TraceRecordingService's precedent --
+            // real branded iconography isn't part of this story's scope.
+            .setSmallIcon(android.R.drawable.ic_popup_reminder)
+            .setOngoing(true)
+            .build()
+    }
+
+    private fun Intent?.readPrayerType(): PrayerType =
+        this
+            ?.getStringExtra(EXTRA_PRAYER_TYPE)
+            ?.let { name -> runCatching { PrayerType.valueOf(name) }.getOrNull() }
+            ?: PrayerType.OPEN
+
+    companion object {
+        const val EXTRA_PRAYER_TYPE = "com.rakaa.wear.session.EXTRA_PRAYER_TYPE"
+
+        private const val CHANNEL_ID = "session"
+        private const val NOTIFICATION_ID = 2001
+        private const val WAKE_LOCK_TAG = "com.rakaa.wear:SessionWakeLock"
+
+        // Belt-and-suspenders wake lock ceiling: comfortably past taraweeh's
+        // 60-90 min range (DESIGN-WEAROS.md), never the expected release path.
+        private const val MAX_SESSION_DURATION_MS = 2 * 60 * 60 * 1000L
+
+        // Haptics are m4-05, not built yet, but A7's latency choice is keyed to
+        // whether haptics are enabled -- unbatched is the correct default until
+        // that story exists, matching SensorPipeline's own default.
+        private const val HAPTICS_LATENCY_US = SensorPipeline.UNBATCHED
+    }
+}

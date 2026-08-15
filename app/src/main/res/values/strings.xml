@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Rakaa</string>
+    <string name="session_notification_channel">Prayer session</string>
+    <string name="session_notification_title">Prayer session in progress</string>
 </resources>
