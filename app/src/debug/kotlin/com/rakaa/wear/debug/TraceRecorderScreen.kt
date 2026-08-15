@@ -2,8 +2,10 @@ package com.rakaa.wear.debug
 
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalView
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
@@ -18,6 +20,13 @@ fun TraceRecorderScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
+    // Wear OS hands the display to the watch face after a period of no touch —
+    // harmless for the recording itself (TraceRecordingService keeps collecting
+    // regardless, see its doc comment), but confusing for a tester watching the
+    // sample count. Keeping the screen on while actively recording avoids both
+    // the display timing out and the resulting watch-face takeover.
+    KeepScreenOn(enabled = uiState.phase == RecordingPhase.RECORDING)
+
     when (uiState.phase) {
         RecordingPhase.IDLE ->
             IdleContent(
@@ -30,7 +39,6 @@ fun TraceRecorderScreen(
         RecordingPhase.RECORDING ->
             RecordingContent(
                 uiState = uiState,
-                onLabel = viewModel::label,
                 onStop = viewModel::stopAndSave,
             )
         RecordingPhase.SAVED ->
@@ -38,6 +46,15 @@ fun TraceRecorderScreen(
                 uiState = uiState,
                 onDone = onDone,
             )
+    }
+}
+
+@Composable
+private fun KeepScreenOn(enabled: Boolean) {
+    val view = LocalView.current
+    DisposableEffect(enabled) {
+        view.keepScreenOn = enabled
+        onDispose { view.keepScreenOn = false }
     }
 }
 
@@ -89,23 +106,15 @@ private fun IdleContent(
 @Composable
 private fun RecordingContent(
     uiState: TraceRecorderUiState,
-    onLabel: () -> Unit,
     onStop: () -> Unit,
 ) {
     ScalingLazyColumn(modifier = Modifier.fillMaxSize()) {
-        item { Text(text = "${uiState.sampleCount} samples · ${uiState.labelCount} labels") }
-        item {
-            Chip(
-                onClick = onLabel,
-                label = { Text(text = "Label sajda") },
-                colors = ChipDefaults.primaryChipColors(),
-            )
-        }
+        item { Text(text = "${uiState.sampleCount} samples") }
         item {
             Chip(
                 onClick = onStop,
                 label = { Text(text = "Stop & save") },
-                colors = ChipDefaults.secondaryChipColors(),
+                colors = ChipDefaults.primaryChipColors(),
             )
         }
     }
@@ -119,7 +128,7 @@ private fun SavedContent(
     ScalingLazyColumn(modifier = Modifier.fillMaxSize()) {
         item { Text(text = "Saved") }
         uiState.savedFiles?.let { files ->
-            item { Text(text = "${files.sampleCount} samples, ${files.labelCount} labels") }
+            item { Text(text = "${files.sampleCount} samples") }
         }
         item {
             Chip(

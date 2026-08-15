@@ -3,6 +3,7 @@ package com.rakaa.wear.debug
 import androidx.test.core.app.ApplicationProvider
 import com.rakaa.wear.detection.AccelSample
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -19,27 +20,19 @@ class TraceRecorderTest {
     }
 
     @Test
-    fun `writeTrace exports accel samples, labels, and metadata to matching CSV files`() {
+    fun `stopRecording exports accumulated samples and start-time metadata to matching CSV files`() {
+        recorder.startRecording(TraceMetadata(wrist = Wrist.LEFT, strapFit = StrapFit.SNUG, prayerType = PrayerType.DHUHR))
         recorder.addSample(AccelSample(timestampNanos = 1_000L, x = 0.1f, y = 0.2f, z = 9.8f))
         recorder.addSample(AccelSample(timestampNanos = 2_000L, x = 0.15f, y = 0.25f, z = 9.7f))
-        recorder.addLabel(timestampNanos = 1_500L)
 
-        val files =
-            recorder.writeTrace(
-                TraceMetadata(wrist = Wrist.LEFT, strapFit = StrapFit.SNUG, prayerType = PrayerType.DHUHR),
-            )
+        val files = recorder.stopRecording()
 
         assertEquals(2, files.sampleCount)
-        assertEquals(1, files.labelCount)
 
         val accelLines = files.accelCsv.readLines()
         assertEquals("timestampNanos,x,y,z", accelLines[0])
         assertEquals("1000,0.1,0.2,9.8", accelLines[1])
         assertEquals("2000,0.15,0.25,9.7", accelLines[2])
-
-        val labelLines = files.labelsCsv.readLines()
-        assertEquals("timestampNanos,label", labelLines[0])
-        assertEquals("1500,SAJDA", labelLines[1])
 
         val metadataLines = files.metadataCsv.readLines()
         assertTrue(metadataLines.contains("wrist,LEFT"))
@@ -50,10 +43,10 @@ class TraceRecorderTest {
 
     @Test
     fun `OPEN prayer type exports an unspecified expected rakaat count`() {
+        recorder.startRecording(TraceMetadata(wrist = Wrist.LEFT, strapFit = StrapFit.SNUG, prayerType = PrayerType.OPEN))
         recorder.addSample(AccelSample(timestampNanos = 1_000L, x = 0f, y = 0f, z = 0f))
 
-        val files =
-            recorder.writeTrace(TraceMetadata(wrist = Wrist.LEFT, strapFit = StrapFit.SNUG, prayerType = PrayerType.OPEN))
+        val files = recorder.stopRecording()
 
         val metadataLines = files.metadataCsv.readLines()
         assertTrue(metadataLines.contains("prayerType,OPEN"))
@@ -61,25 +54,41 @@ class TraceRecorderTest {
     }
 
     @Test
-    fun `reset clears accumulated samples and labels`() {
+    fun `each stopRecording call produces a distinct set of files`() {
+        recorder.startRecording(TraceMetadata(Wrist.LEFT, StrapFit.SNUG, PrayerType.FAJR))
         recorder.addSample(AccelSample(timestampNanos = 1_000L, x = 0f, y = 0f, z = 0f))
-        recorder.addLabel(timestampNanos = 1_000L)
+        val first = recorder.stopRecording()
 
-        recorder.reset()
+        recorder.startRecording(TraceMetadata(Wrist.RIGHT, StrapFit.LOOSE, PrayerType.ASR))
+        recorder.addSample(AccelSample(timestampNanos = 2_000L, x = 0f, y = 0f, z = 0f))
+        val second = recorder.stopRecording()
 
-        assertEquals(0, recorder.sampleCount)
-        assertEquals(0, recorder.labelCount)
+        assertTrue(first.accelCsv.absolutePath != second.accelCsv.absolutePath)
     }
 
     @Test
-    fun `each writeTrace call produces a distinct set of files`() {
+    fun `isRecording and sampleCount stay correct after a mid-recording restart of the observer`() {
+        // Simulates the exact bug found on-device: the Activity/ViewModel gets
+        // recreated (backgrounded, or the process is rebuilt) while a recording is
+        // still in progress in the background service. A fresh observer reading
+        // TraceRecorder's state — as a new ViewModel's init block does — must see
+        // the recording as still active with the real accumulated count, not a
+        // reset-looking idle state.
+        recorder.startRecording(TraceMetadata(Wrist.LEFT, StrapFit.SNUG, PrayerType.DHUHR))
         recorder.addSample(AccelSample(timestampNanos = 1_000L, x = 0f, y = 0f, z = 0f))
-        val first = recorder.writeTrace(TraceMetadata(Wrist.LEFT, StrapFit.SNUG, PrayerType.FAJR))
-
-        recorder.reset()
         recorder.addSample(AccelSample(timestampNanos = 2_000L, x = 0f, y = 0f, z = 0f))
-        val second = recorder.writeTrace(TraceMetadata(Wrist.RIGHT, StrapFit.LOOSE, PrayerType.ASR))
 
-        assertTrue(first.accelCsv.absolutePath != second.accelCsv.absolutePath)
+        // A brand new observer (standing in for a recreated ViewModel) queries
+        // the singleton's current state rather than assuming it starts idle.
+        assertTrue(recorder.isRecording.value)
+        assertEquals(2, recorder.sampleCount.value)
+
+        // The service keeps adding samples regardless of who's observing.
+        recorder.addSample(AccelSample(timestampNanos = 3_000L, x = 0f, y = 0f, z = 0f))
+        assertEquals(3, recorder.sampleCount.value)
+
+        val files = recorder.stopRecording()
+        assertEquals(3, files.sampleCount)
+        assertFalse(recorder.isRecording.value)
     }
 }

@@ -3,53 +3,74 @@ package com.rakaa.wear.debug
 import android.content.Context
 import com.rakaa.wear.detection.AccelSample
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import javax.inject.Inject
+import javax.inject.Singleton
 
 data class TraceFiles(
     val accelCsv: File,
-    val labelsCsv: File,
     val metadataCsv: File,
     val sampleCount: Int,
-    val labelCount: Int,
 )
 
 /**
- * Accumulates one recording session in memory and writes it to CSV on [writeTrace],
- * matching the trace format PLAN.md §2 expects under `core-detection/src/test/resources/traces/`
- * (one file each for accel samples, sajda labels, and session metadata). File I/O and
- * label timestamps are the only state here — the sensor subscription itself is owned
- * by the caller (TraceRecorderViewModel), so this class stays trivially unit-testable.
+ * Accumulates one recording session's accelerometer data in memory and writes it
+ * to CSV on [stopRecording]. Sajda labels are no longer captured live — tapping a
+ * button during actual prayer contradicts the app's own zero-interaction
+ * principle, so labeling moved to an offline step performed after the fact from
+ * the accel signal plus [TraceMetadata.prayerType] (see m1-02's story notes).
+ *
+ * Singleton and shared between [TraceRecordingService] (which owns the sensor
+ * subscription so recording survives the Activity backgrounding or being frozen —
+ * see the service's own doc comment for why that's necessary) and
+ * [TraceRecorderViewModel] (which reads [sampleCount]/[isRecording] reactively).
+ *
+ * [isRecording] and the in-progress [TraceMetadata] are deliberately owned *here*,
+ * not by the ViewModel: on a real watch the Activity can get backgrounded and
+ * recreated mid-recording (confirmed on-device — the service keeps collecting
+ * samples, but a freshly created ViewModel would otherwise have no way to know a
+ * recording was already in progress, and would show the idle "Start recording"
+ * screen again). Since this class survives that recreation (it's a Hilt singleton,
+ * not Activity/ViewModel-scoped), a new ViewModel can always ask it "is a
+ * recording already running, and with what metadata" instead of assuming not.
  */
+@Singleton
 class TraceRecorder
     @Inject
     constructor(
         @ApplicationContext private val context: Context,
     ) {
         private val accelSamples = mutableListOf<AccelSample>()
-        private val labelTimestampsNanos = mutableListOf<Long>()
+        private var currentMetadata: TraceMetadata? = null
 
-        val sampleCount: Int get() = accelSamples.size
-        val labelCount: Int get() = labelTimestampsNanos.size
+        private val _sampleCount = MutableStateFlow(0)
+        val sampleCount: StateFlow<Int> = _sampleCount.asStateFlow()
+
+        private val _isRecording = MutableStateFlow(false)
+        val isRecording: StateFlow<Boolean> = _isRecording.asStateFlow()
+
+        fun startRecording(metadata: TraceMetadata) {
+            accelSamples.clear()
+            currentMetadata = metadata
+            _sampleCount.value = 0
+            _isRecording.value = true
+        }
 
         fun addSample(sample: AccelSample) {
             accelSamples += sample
+            _sampleCount.value = accelSamples.size
         }
 
-        /** @param timestampNanos must share the accel stream's clock base (SystemClock.elapsedRealtimeNanos). */
-        fun addLabel(timestampNanos: Long) {
-            labelTimestampsNanos += timestampNanos
-        }
+        fun stopRecording(): TraceFiles {
+            val metadata = requireNotNull(currentMetadata) { "stopRecording() called with no recording in progress" }
+            _isRecording.value = false
 
-        fun reset() {
-            accelSamples.clear()
-            labelTimestampsNanos.clear()
-        }
-
-        fun writeTrace(metadata: TraceMetadata): TraceFiles {
             val traceId = SimpleDateFormat(TRACE_ID_PATTERN, Locale.US).format(Date())
             val dir = File(context.getExternalFilesDir(null), TRACES_DIR_NAME).apply { mkdirs() }
 
@@ -57,12 +78,6 @@ class TraceRecorder
             accelCsv.bufferedWriter().use { writer ->
                 writer.appendLine("timestampNanos,x,y,z")
                 accelSamples.forEach { writer.appendLine("${it.timestampNanos},${it.x},${it.y},${it.z}") }
-            }
-
-            val labelsCsv = File(dir, "${traceId}_labels.csv")
-            labelsCsv.bufferedWriter().use { writer ->
-                writer.appendLine("timestampNanos,label")
-                labelTimestampsNanos.forEach { writer.appendLine("$it,SAJDA") }
             }
 
             val metadataCsv = File(dir, "${traceId}_metadata.csv")
@@ -76,10 +91,8 @@ class TraceRecorder
 
             return TraceFiles(
                 accelCsv = accelCsv,
-                labelsCsv = labelsCsv,
                 metadataCsv = metadataCsv,
                 sampleCount = accelSamples.size,
-                labelCount = labelTimestampsNanos.size,
             )
         }
 
