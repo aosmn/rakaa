@@ -16,7 +16,8 @@ Work top to bottom within a milestone where dependencies are listed; milestones 
 - [m1-04-cluster-analysis-gate.md](m1-04-cluster-analysis-gate.md) — Offline separability analysis (go/no-go)
 
 ## Epic M2 — Detection core
-- [m2-01-gravity-estimator.md](m2-01-gravity-estimator.md) — Low-pass gravity vector filter
+_Started ahead of `m1-04`'s formal go/no-go closing, by explicit decision — see `m2-01`'s notes. Only the untuned, data-independent pieces (`m2-01`, `m2-02`, `m2-05`); `m2-03`/`m2-04` stay blocked until more diverse trace data exists._
+- [x] [m2-01-gravity-estimator.md](m2-01-gravity-estimator.md) — Low-pass gravity vector filter (7 tests incl. a real-trace sanity check; two real test bugs found and fixed by investigation, not by loosening thresholds blindly)
 - [m2-02-window-feature-extractor.md](m2-02-window-feature-extractor.md) — Windowed feature extraction
 - [m2-03-calibration-matcher.md](m2-03-calibration-matcher.md) — PostureClassifier v1 (calibration matcher)
 - [m2-04-prayer-state-machine.md](m2-04-prayer-state-machine.md) — Rakaa/sajda state machine
