@@ -70,6 +70,8 @@ class TraceRecorder
                 writer.appendLine("key,value")
                 writer.appendLine("wrist,${metadata.wrist}")
                 writer.appendLine("strapFit,${metadata.strapFit}")
+                writer.appendLine("prayerType,${metadata.prayerType}")
+                writer.appendLine("expectedRakaat,${metadata.prayerType.expectedRakaat ?: "unspecified"}")
             }
 
             return TraceFiles(

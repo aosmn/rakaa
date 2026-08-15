@@ -18,6 +18,7 @@ enum class RecordingPhase { IDLE, RECORDING, SAVED }
 data class TraceRecorderUiState(
     val wrist: Wrist = Wrist.LEFT,
     val strapFit: StrapFit = StrapFit.SNUG,
+    val prayerType: PrayerType = PrayerType.FAJR,
     val phase: RecordingPhase = RecordingPhase.IDLE,
     val sampleCount: Int = 0,
     val labelCount: Int = 0,
@@ -44,6 +45,13 @@ class TraceRecorderViewModel
             _uiState.update { it.copy(strapFit = strapFit) }
         }
 
+        fun cyclePrayerType() {
+            _uiState.update {
+                val next = PrayerType.entries[(it.prayerType.ordinal + 1) % PrayerType.entries.size]
+                it.copy(prayerType = next)
+            }
+        }
+
         fun startRecording() {
             traceRecorder.reset()
             _uiState.update {
@@ -67,7 +75,8 @@ class TraceRecorderViewModel
             collectJob?.cancel()
             collectJob = null
             val current = _uiState.value
-            val files = traceRecorder.writeTrace(TraceMetadata(current.wrist, current.strapFit))
+            val files =
+                traceRecorder.writeTrace(TraceMetadata(current.wrist, current.strapFit, current.prayerType))
             _uiState.update { it.copy(phase = RecordingPhase.SAVED, savedFiles = files) }
         }
 

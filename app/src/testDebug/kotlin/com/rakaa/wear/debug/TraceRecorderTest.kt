@@ -24,7 +24,10 @@ class TraceRecorderTest {
         recorder.addSample(AccelSample(timestampNanos = 2_000L, x = 0.15f, y = 0.25f, z = 9.7f))
         recorder.addLabel(timestampNanos = 1_500L)
 
-        val files = recorder.writeTrace(TraceMetadata(wrist = Wrist.LEFT, strapFit = StrapFit.SNUG))
+        val files =
+            recorder.writeTrace(
+                TraceMetadata(wrist = Wrist.LEFT, strapFit = StrapFit.SNUG, prayerType = PrayerType.DHUHR),
+            )
 
         assertEquals(2, files.sampleCount)
         assertEquals(1, files.labelCount)
@@ -41,6 +44,20 @@ class TraceRecorderTest {
         val metadataLines = files.metadataCsv.readLines()
         assertTrue(metadataLines.contains("wrist,LEFT"))
         assertTrue(metadataLines.contains("strapFit,SNUG"))
+        assertTrue(metadataLines.contains("prayerType,DHUHR"))
+        assertTrue(metadataLines.contains("expectedRakaat,4"))
+    }
+
+    @Test
+    fun `OPEN prayer type exports an unspecified expected rakaat count`() {
+        recorder.addSample(AccelSample(timestampNanos = 1_000L, x = 0f, y = 0f, z = 0f))
+
+        val files =
+            recorder.writeTrace(TraceMetadata(wrist = Wrist.LEFT, strapFit = StrapFit.SNUG, prayerType = PrayerType.OPEN))
+
+        val metadataLines = files.metadataCsv.readLines()
+        assertTrue(metadataLines.contains("prayerType,OPEN"))
+        assertTrue(metadataLines.contains("expectedRakaat,unspecified"))
     }
 
     @Test
@@ -57,11 +74,11 @@ class TraceRecorderTest {
     @Test
     fun `each writeTrace call produces a distinct set of files`() {
         recorder.addSample(AccelSample(timestampNanos = 1_000L, x = 0f, y = 0f, z = 0f))
-        val first = recorder.writeTrace(TraceMetadata(Wrist.LEFT, StrapFit.SNUG))
+        val first = recorder.writeTrace(TraceMetadata(Wrist.LEFT, StrapFit.SNUG, PrayerType.FAJR))
 
         recorder.reset()
         recorder.addSample(AccelSample(timestampNanos = 2_000L, x = 0f, y = 0f, z = 0f))
-        val second = recorder.writeTrace(TraceMetadata(Wrist.RIGHT, StrapFit.LOOSE))
+        val second = recorder.writeTrace(TraceMetadata(Wrist.RIGHT, StrapFit.LOOSE, PrayerType.ASR))
 
         assertTrue(first.accelCsv.absolutePath != second.accelCsv.absolutePath)
     }

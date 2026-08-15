@@ -10,6 +10,7 @@ As a developer, I want a debug-only screen that records raw accelerometer data a
 - [x] Start/stop recording; tap-to-label button the tester presses at each sajda during a real prayer, timestamped against the same clock as the accel stream
 - [x] Export to CSV via `adb pull` (accel samples + label events, per `PLAN.md` §2 `core-detection/src/test/resources/traces/` format)
 - [x] Recorder captures wrist (left/right) and strap fit (loose/snug) as trace metadata
+- [x] *(follow-up, 2026-08-15)* Recorder also captures prayer type (Fajr/Dhuhr/Asr/Maghrib/Isha/Open) as trace metadata, with its expected rakaat count — see notes below
 
 ## Implementation notes (2026-08-15)
 
@@ -28,6 +29,16 @@ Unlike some earlier stories, every acceptance criterion here was verified with h
   - Pulled the resulting files via `adb pull /sdcard/Android/data/com.rakaa.wear/files/traces/` and inspected them directly: `metadata.csv` has `wrist,RIGHT` / `strapFit,SNUG` (matching the toggle); `accel.csv` has 1984 lines (1 header + 1983 rows, exactly matching the on-screen count) of real accelerometer readings (~9.5 m/s² dominant axis, consistent with gravity on a stationary watch); `labels.csv` has 2 `SAJDA` rows.
   - Confirmed the clock-alignment claim concretely, not just by reasoning about the API: both label timestamps (`726282590307598`, `726284050964020`) fall inside the accel stream's timestamp range (`726263247861975`–`726303069554846`) — proving they share a clock base rather than needing a manual offset.
   - Cleaned up afterward: deleted the test trace from the device (`adb shell rm -rf .../traces/`) so it doesn't pollute the real `m1-03` data collection, and restored the device's screen-off timeout (temporarily extended from 15s to stay awake during the adb-driven session).
+
+## Follow-up (2026-08-15): prayer-type metadata, driven by the m1-03 labeling workflow
+
+Live tap-to-label during actual prayer turned out to directly contradict the product's own core principle — zero interaction from takbir to salam (`DESIGN-WEAROS.md` §1). Rather than ask testers to break that, the labeling workflow changed to **fully hands-off recording** (Start before, Stop after, no taps at all during prayer) with **sajda timestamps identified afterward**, from the accelerometer signal plus knowledge of the prayer's structure (which prayer, how many rakaat, anything unusual).
+
+To make that post-hoc labeling reliable without depending on the tester remembering to report it verbally every time, a **`PrayerType` selector** (Fajr/Dhuhr/Asr/Maghrib/Isha/Open) was added to the recorder screen, cycling on tap exactly like the existing Wrist/Strap chips. `TraceMetadata` now also carries `prayerType` and its `expectedRakaat` (null for Open/nafl), written to `metadata.csv` alongside wrist/strap. This means the expected sajda count is baked into the trace itself, not dependent on a separate conversation.
+
+- Added `TraceRecorderTest` coverage for the new metadata fields (including the `OPEN` → `expectedRakaat,unspecified` case).
+- Verified on-device: the new "Prayer: FAJR" chip renders and cycles correctly (confirmed FAJR → DHUHR on tap) via the same `adb`-driven screenshot verification used for the rest of this story. Did not re-run the full record→label→stop→pull cycle, since that mechanism is unchanged and was already verified end-to-end above — only the new chip's rendering and cycling behavior needed fresh verification.
+- `m1-03`'s recording instructions are updated to: set Prayer + Wrist + Strap → Start → pray with zero interaction → Stop & save.
 
 ## Technical notes
 Reference: `PLAN.md` §3 `TraceRecorder`, §4 M1 exit criterion. This is the highest-leverage story in the whole backlog — it produces the data that determines whether the project's core technical bet is sound.

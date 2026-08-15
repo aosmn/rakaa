@@ -24,6 +24,7 @@ fun TraceRecorderScreen(
                 uiState = uiState,
                 onWristSelected = viewModel::selectWrist,
                 onStrapFitSelected = viewModel::selectStrapFit,
+                onPrayerTypeCycled = viewModel::cyclePrayerType,
                 onStart = viewModel::startRecording,
             )
         RecordingPhase.RECORDING ->
@@ -45,10 +46,18 @@ private fun IdleContent(
     uiState: TraceRecorderUiState,
     onWristSelected: (Wrist) -> Unit,
     onStrapFitSelected: (StrapFit) -> Unit,
+    onPrayerTypeCycled: () -> Unit,
     onStart: () -> Unit,
 ) {
     ScalingLazyColumn(modifier = Modifier.fillMaxSize()) {
         item { Text(text = "Trace Recorder") }
+        item {
+            Chip(
+                onClick = onPrayerTypeCycled,
+                label = { Text(text = "Prayer: ${uiState.prayerType}") },
+                colors = ChipDefaults.secondaryChipColors(),
+            )
+        }
         item {
             Chip(
                 onClick = {
