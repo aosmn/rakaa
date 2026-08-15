@@ -11,30 +11,29 @@ As a developer, I want every labeled prayer trace to become a permanent automate
 - [ ] CI (m0-02) fails the build if any golden trace regresses
 - [ ] Measured accuracy across the golden set reported (e.g., in test output or a small summary), tied to the ≥95% target in `PLAN.md` §4 M2 exit criterion
 
-## Status (2026-08-15): blocked, not on a missing dependency — on a real accuracy finding
+## Status (2026-08-15): unblocked — false-rakaa finding fixed, harness not yet built
 
 Started per the epic's explicit ahead-of-schedule decision (see `README.md`'s
 M2 preamble). Running the real pipeline over the *full* duration of all 3
 committed traces (rather than just isolated windows) surfaced a genuine
-false-rakaa problem: known 4-rakaat prayers are being detected as
-4-5 rakaat with 9-10 sajdas instead of 8, due to a `PrayerStateMachine`
-pairing-logic interaction with `CalibrationMatcher` noise near jalsa —
-full root-cause writeup, a rejected debounce fix (parameter-swept, not
-just tried once), and a recommended direction are in `m2-04`'s story
-notes, not duplicated here.
+false-rakaa problem: known 4-rakaat prayers were being detected as
+4-5 rakaat with 9-10 sajdas instead of 8, due to `CalibrationMatcher`
+misclassifying some jalsa windows as `SUJOOD`. Full root-cause writeup,
+a rejected debounce fix (parameter-swept, not just tried once), and the
+fix that was ultimately taken (a jalsa negative example in
+`CalibrationMatcher`, not a `PrayerStateMachine` change) are in
+`m2-03`'s and `m2-04`'s story notes, not duplicated here.
 
-This story is paused here **by explicit user decision** rather than
-proceeding to build the harness against either (a) labels generated from
-the pipeline's own current output — which would bake a known false-rakaa
-bug into a permanent "golden" regression suite, defeating A3's purpose —
-or (b) labels reflecting true prayer structure, which would currently
-fail all 3 traces without a fix in hand. Resuming this story requires
-first deciding how to address `m2-04`'s follow-up (ruku-anchored pairing
-redesign is the current recommendation) — not just re-running with the
-existing state machine.
+The fix is validated end-to-end on real data — all 3 traces now produce
+correct or explainable-and-benign event counts (see `m2-03`'s addendum)
+— via a targeted regression test in `CalibrationMatcherRealTraceTest`,
+**not** this story's actual deliverable. This story's acceptance criteria
+(per-trace JVM test cases wired into CI, formal accuracy % reporting)
+remain entirely unstarted; the finding that paused this story is
+resolved, but the harness itself still needs to be built.
 
 ## Technical notes
 Reference: `PLAN.md` §1 A3 ("golden-trace regression testing is the primary quality gate"), §4 M2 exit criterion.
 
 ## Dependencies
-Blocked by: m2-04-prayer-state-machine.md (story complete; blocked here on the follow-up documented in its notes, not on missing work)
+Blocked by: m2-04-prayer-state-machine.md (complete, no longer a blocker)

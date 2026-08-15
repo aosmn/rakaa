@@ -26,7 +26,16 @@ As a worshipper, I want the app to correctly turn a stream of posture detections
 - **Testing**: `PrayerStateMachineTest` (11 cases) covers the sustained-threshold boundary, the jalsa-gap merge boundary (both hand-timed against a `FakeClock` to the exact nanosecond, per this session's established verify-before-trusting discipline — an early draft's hand math was off by one step and 2 tests caught it before being trusted), a full 2-rakaa Fajr prayer ending in `PrayerCompleted`, sahw after completion, the tilawah-pairing quirk (documented, not hidden), a 2-minute pause well under timeout, a short-timeout-window case, `OPEN` never completing across 3 rakaat, and a `RUKU_LIKE` classification correctly cancelling an in-progress run.
 - **detekt config**: added `style: MagicNumber: ignoreEnums: true` to `config/detekt/detekt.yml` — `PrayerType`'s rakaat-count literals (2/3/4) are self-evident domain constants, not arbitrary magic numbers; a companion-object `const val` approach was tried first but Kotlin rejects referencing an enum's companion from its own constant-constructor arguments (initialization-order error), so the config-level exemption is the correct fix, not a workaround.
 
-## Known limitation found during `m2-05` (2026-08-15) — not yet fixed
+## Known limitation found during `m2-05` (2026-08-15) — RESOLVED, see below
+
+**Update (2026-08-15, same day)**: fixed via the jalsa-centroid negative
+example — see `m2-03`'s story notes for the full fix writeup and
+real-data validation. This state machine's pairing logic was **not**
+changed (the ruku-anchored redesign below was considered and explicitly
+not taken); the fix was entirely on the classifier side, giving
+`CalibrationMatcher` a way to stop misclassifying jalsa as `SUJOOD` in
+the first place, rather than making this state machine more tolerant of
+a noisy input signal. The original finding is kept below for the record.
 
 While building `m2-05`'s golden-trace harness, running the real pipeline
 (`GravityEstimator` → `WindowFeatureExtractor` → `CalibrationMatcher` →

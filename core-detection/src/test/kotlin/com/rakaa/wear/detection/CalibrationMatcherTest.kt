@@ -8,6 +8,7 @@ class CalibrationMatcherTest {
         CalibrationProfile(
             sujoodCentroid = Orientation(0.8, -0.4, 0.4),
             rukuCentroid = Orientation(0.8, 0.1, -0.6),
+            jalsaCentroid = Orientation(0.5, -0.5, 0.7),
             stillnessVarianceThreshold = 0.01,
         )
     private val matcher = CalibrationMatcher(profile)
@@ -53,6 +54,17 @@ class CalibrationMatcherTest {
         val result = matcher.classify(window(x = 0.9643, y = -0.1242, z = -0.2337, variance = 0.001))
 
         assertEquals(Posture.RUKU_LIKE, result.posture)
+    }
+
+    @Test
+    fun `jalsa is a negative example -- a window closer to jalsa than sujood never becomes SUJOOD`() {
+        // A 40% sujood / 60% jalsa blend of the two (normalized) centroids: sim_sujood
+        // (~0.964, verified by hand) and sim_jalsa (~0.984) both clear MATCH_THRESHOLD,
+        // but jalsa's is higher, so this must fall through to OTHER rather than SUJOOD --
+        // exactly the real-world flicker (m2-05's investigation) this guard exists for.
+        val result = matcher.classify(window(x = 0.6433, y = -0.4761, z = 0.5996, variance = 0.001))
+
+        assertEquals(Posture.OTHER, result.posture)
     }
 
     private fun window(

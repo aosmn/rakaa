@@ -18,5 +18,6 @@ fun GravityVector.toOrientation(): Orientation = Orientation(x, y, z)
 data class CalibrationProfile(
     val sujoodCentroid: Orientation,
     val rukuCentroid: Orientation,
+    val jalsaCentroid: Orientation,
     val stillnessVarianceThreshold: Double,
 )

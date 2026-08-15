@@ -2,9 +2,17 @@ package com.rakaa.wear.detection
 
 /**
  * PostureClassifier v1 (PLAN.md A4): cosine similarity to the user's recorded
- * sujood centroid, gated by a stillness check, with ruku as a negative example —
- * a window that's more ruku-like than sujood-like is never classified as sujood,
- * even if it happens to clear the sujood threshold too.
+ * sujood centroid, gated by a stillness check, with ruku and jalsa as negative
+ * examples — a window that's more ruku-like or more jalsa-like than sujood-like
+ * is never classified as sujood, even if it happens to clear the sujood
+ * threshold too.
+ *
+ * The jalsa negative example exists because jalsa's wrist orientation sits
+ * close enough to sujood's (for at least this wrist/strap) that some jalsa
+ * windows clear the sujood match threshold on their own — without it, that
+ * flickers `SUJOOD` on and off mid-jalsa and corrupts `PrayerStateMachine`'s
+ * pairing. Found and fixed during `m2-05`'s investigation; see m2-03's story
+ * notes for the real-trace evidence and validation numbers.
  *
  * Thresholds are calibrated against real trace data (see m2-03's story notes for
  * the actual cross-trace similarity numbers that justified them), but from a
@@ -23,14 +31,21 @@ class CalibrationMatcher(
 
         val sujoodSimilarity = cosineSimilarity(features.meanGravity, profile.sujoodCentroid)
         val rukuSimilarity = cosineSimilarity(features.meanGravity, profile.rukuCentroid)
+        val jalsaSimilarity = cosineSimilarity(features.meanGravity, profile.jalsaCentroid)
+        val rukuDominates = rukuSimilarity >= sujoodSimilarity && rukuSimilarity >= jalsaSimilarity
+        val jalsaDominatesSujood = jalsaSimilarity >= sujoodSimilarity
 
         return when {
-            rukuSimilarity >= MATCH_THRESHOLD && rukuSimilarity >= sujoodSimilarity ->
+            rukuSimilarity >= MATCH_THRESHOLD && rukuDominates ->
                 PostureClassification(Posture.RUKU_LIKE, confidence = rukuSimilarity)
+            jalsaSimilarity >= MATCH_THRESHOLD && jalsaDominatesSujood ->
+                PostureClassification(Posture.OTHER, confidence = jalsaSimilarity)
             sujoodSimilarity >= MATCH_THRESHOLD ->
                 PostureClassification(Posture.SUJOOD, confidence = sujoodSimilarity)
-            else ->
-                PostureClassification(Posture.OTHER, confidence = maxOf(sujoodSimilarity, rukuSimilarity))
+            else -> {
+                val bestSimilarity = maxOf(sujoodSimilarity, rukuSimilarity, jalsaSimilarity)
+                PostureClassification(Posture.OTHER, confidence = bestSimilarity)
+            }
         }
     }
 
