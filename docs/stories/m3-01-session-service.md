@@ -11,7 +11,7 @@ As a worshipper, I want the app to keep sensing reliably for the full duration o
 - [x] Wires `SensorPipeline` (M1-01) into the M2 detection pipeline live
 - [x] Publishes session state via a `SessionRepository` `StateFlow` (no service binding required by UI, per `PLAN.md` §3)
 - [x] Started via intent from tile/UI (tile itself is m5-05 — this story just needs the service startable by any intent for now)
-- [x] Manifest permissions added: `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_HEALTH`, `WAKE_LOCK`, `ACTIVITY_RECOGNITION` (per `PLAN.md` §3 permissions list)
+- [x] Manifest permissions added: `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_HEALTH`, `WAKE_LOCK`, `ACTIVITY_RECOGNITION` (per `PLAN.md` §3 permissions list) — plus `FOREGROUND_SERVICE_DATA_SYNC`, added after the story was first closed (see the correction below): required for the `dataSync` fallback type, without which the app crashed on a real device whenever `ACTIVITY_RECOGNITION` wasn't granted
 
 ## Implementation notes (2026-08-15)
 
@@ -26,8 +26,23 @@ As a worshipper, I want the app to keep sensing reliably for the full duration o
 
 ### Known gaps, not silently glossed over
 - **`POST_NOTIFICATIONS` isn't declared.** Both this story's AC and `PLAN.md`'s own canonical permissions list omit it. Without it, the foreground notification may not visibly display on API 33+ (the service still runs and senses correctly regardless — the product's core promise is unaffected, only the visible notification might be silently suppressed by the OS). Worth a runtime-permission-request flow in a future onboarding story.
-- **`ACTIVITY_RECOGNITION` is manifest-declared but never runtime-requested.** No permission-request UI exists yet anywhere in the app. Until one does, `SessionService` will always fall back to the plain (non-health) foreground type on real API 34+ devices — correct/safe behavior, but means AC1's health-typed path is currently unreachable outside a test that grants the permission directly (Robolectric grants manifest-declared permissions by default, which is why `SessionServiceTest` exercises it).
-- **Not verified on a real device.** Everything above is verified via direct code review, `./gradlew build` (assemble + all tests + detekt/ktlint/lint, both variants), merged-manifest inspection, and Robolectric — consistent with `TraceRecordingService`'s precedent for glue code, but genuinely different from an on-device confirmation. In particular: real sensor data flowing all the way through to a live `SessionRepository` update has not been observed on a watch.
+- ~~**`ACTIVITY_RECOGNITION` is manifest-declared but never runtime-requested**... `SessionService` will always fall back to the plain (non-health) foreground type on real API 34+ devices — correct/safe behavior...~~ **This was wrong — see the correction below, found by the first real on-device run.**
+- **Not verified on a real device**, at the time this story was closed out. It has been since — see below.
+
+### Correction (2026-08-15, found during m3-03's first real on-device test): the "fallback" crashed
+
+The claim above — that falling back to the type-less `startForeground(id, notification)` overload was "correct/safe behavior" whenever `ACTIVITY_RECOGNITION` wasn't granted — was **wrong**, and it wasn't caught by any test here because every test (Robolectric included) either grants that permission by default or never exercises `onStartCommand`'s effect closely enough to hit this. The first real prayer-selection tap on the actual watch crashed the app immediately:
+
+```
+SecurityException: Starting FGS with type health ... requires permissions:
+[FOREGROUND_SERVICE_HEALTH] any of [ACTIVITY_RECOGNITION, ...]
+```
+
+**Root cause**: `Service.startForeground(id, notification)` — the 2-arg overload — does **not** mean "no type" or "pick something safe." Android resolves it to *every* foreground service type declared in the manifest's `android:foregroundServiceType` for that service. Since the manifest declared only `health`, calling the type-less overload as a "fallback" was still requesting the health type under the hood, regardless of which Kotlin branch was taken — the permission check fired every time, on every real device, unconditionally.
+
+**Fix**: `startForegroundCompat()` now always passes an *explicit* type — `FOREGROUND_SERVICE_TYPE_HEALTH` when `ACTIVITY_RECOGNITION` is granted, `FOREGROUND_SERVICE_TYPE_DATA_SYNC` otherwise — and the manifest declares both (`android:foregroundServiceType="health|dataSync"`), with a matching new `FOREGROUND_SERVICE_DATA_SYNC` `<uses-permission>` (that permission itself needs no runtime grant, unlike `ACTIVITY_RECOGNITION`). Verified the fix the same way the bug was found: reinstalled on the real watch, tapped a prayer, confirmed no crash.
+
+**Why no test caught this**: `SessionServiceTest`'s Robolectric cases call `onCreate()`/`onStartCommand()` and assert no exception propagates *synchronously* to the test thread — but `Service.startForeground()`'s permission check throws inside the *real* Android framework's service-creation path, which Robolectric's shadow doesn't reproduce faithfully for this specific FGS-type-resolution behavior (and Robolectric grants manifest-declared permissions by default anyway, so `ACTIVITY_RECOGNITION` silently reads as granted in every unit test regardless of the branch under test). This is exactly the category of bug this story's own "not verified on a real device" gap already flagged as a real, not theoretical, risk — confirmed the hard way once a device was actually available.
 
 ## Technical notes
 Reference: `PLAN.md` §3 `SessionService`, §1 A6.

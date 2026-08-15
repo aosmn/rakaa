@@ -107,8 +107,20 @@ class SessionService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     /**
-     * Health type on API 34+ (per `PLAN.md` A6/§3), falling back to plain on
-     * 30-33 or if ACTIVITY_RECOGNITION isn't granted yet.
+     * Health type on API 34+ (per `PLAN.md` A6/§3) when `ACTIVITY_RECOGNITION`
+     * is actually granted, falling back to `dataSync` otherwise (30-33, or 34+
+     * without that permission yet — no runtime-request flow exists until
+     * onboarding is built).
+     *
+     * Always passes an *explicit* type to [startForeground] -- the type-less
+     * 2-arg overload does **not** mean "no type" or "whatever's safe": Android
+     * resolves it to *every* type declared in the manifest for this service
+     * (`android:foregroundServiceType`, both `health` and `dataSync` here), so
+     * calling it unconditionally still requests `health` and still requires
+     * its permission. Confirmed the hard way, not assumed: an earlier version
+     * of this method called the type-less overload as its "fallback" and
+     * crashed with `SecurityException: Starting FGS with type health ...`
+     * even when explicitly trying to avoid that type.
      */
     private fun startForegroundCompat() {
         val notification = buildNotification()
@@ -116,11 +128,13 @@ class SessionService : Service() {
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
                 ContextCompat.checkSelfPermission(this, Manifest.permission.ACTIVITY_RECOGNITION) ==
                 PackageManager.PERMISSION_GRANTED
-        if (canUseHealthType) {
-            startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_HEALTH)
-        } else {
-            startForeground(NOTIFICATION_ID, notification)
-        }
+        val type =
+            if (canUseHealthType) {
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_HEALTH
+            } else {
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+            }
+        startForeground(NOTIFICATION_ID, notification, type)
     }
 
     private fun acquireWakeLock() {
