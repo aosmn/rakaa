@@ -8,6 +8,11 @@ kotlin {
     jvmToolchain(17)
 }
 
+detekt {
+    config.setFrom(files("$rootDir/config/detekt/detekt.yml"))
+    buildUponDefaultConfig = true
+}
+
 dependencies {
     implementation(libs.kotlinx.coroutines.core)
 

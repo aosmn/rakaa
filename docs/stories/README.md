@@ -7,7 +7,7 @@ Work top to bottom within a milestone where dependencies are listed; milestones 
 ## Epic M0 — Scaffold
 - [x] [m0-01-gradle-scaffold.md](m0-01-gradle-scaffold.md) — Multi-module Gradle project setup
 - [x] [m0-02-ci-pipeline.md](m0-02-ci-pipeline.md) — CI: assemble, JVM tests, lint (workflow written + all tasks verified locally; execution unverified — no git remote yet)
-- [m0-03-navigation-shell.md](m0-03-navigation-shell.md) — Empty Compose screens + nav shell
+- [x] [m0-03-navigation-shell.md](m0-03-navigation-shell.md) — Empty Compose screens + nav shell (verified on a real Galaxy Watch: installs, navigates, swipe-back works)
 
 ## Epic M1 — Sensor spike & trace recorder ⚠️ go/no-go gate
 - [m1-01-sensor-pipeline.md](m1-01-sensor-pipeline.md) — Accelerometer capture pipeline
