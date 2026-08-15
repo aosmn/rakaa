@@ -1,15 +1,30 @@
 package com.rakaa.wear.navigation
 
+import com.rakaa.wear.detection.PrayerType
+
+const val ARG_PRAYER_TYPE = "prayerType"
+const val ARG_RAKAA_COUNT = "rakaaCount"
+const val ARG_SAJDA_COUNT = "sajdaCount"
+const val ARG_DURATION_SECONDS = "durationSeconds"
+
 /**
  * Route names for [RakaaNavHost]. Screen names match the UI table in
  * PLAN.md §3; Onboarding is the calibration wizard entry point.
+ *
+ * Session and Summary are parameterized (m3-03): Session needs to know which
+ * prayer was selected, Summary needs the session's final counts and duration
+ * — captured by the caller, not re-read from [com.rakaa.wear.session.SessionRepository]
+ * after the fact, since [com.rakaa.wear.session.SessionService.onDestroy] resets
+ * that back to `NotRunning`. [route] stays the raw template `NavHost` registers
+ * against; use the matching `xRoute(...)` function to build a concrete,
+ * navigable route with real values filled in.
  */
 enum class RakaaDestination(
     val route: String,
 ) {
     Start("start"),
-    Session("session"),
-    Summary("summary"),
+    Session("session/{$ARG_PRAYER_TYPE}"),
+    Summary("summary/{$ARG_RAKAA_COUNT}/{$ARG_SAJDA_COUNT}/{$ARG_DURATION_SECONDS}"),
     History("history"),
     Settings("settings"),
     Onboarding("onboarding"),
@@ -20,3 +35,11 @@ enum class RakaaDestination(
      */
     TraceRecorder("trace_recorder"),
 }
+
+fun sessionRoute(prayerType: PrayerType) = "session/${prayerType.name}"
+
+fun summaryRoute(
+    rakaaCount: Int,
+    sajdaCount: Int,
+    durationSeconds: Long,
+) = "summary/$rakaaCount/$sajdaCount/$durationSeconds"

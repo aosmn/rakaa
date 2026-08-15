@@ -1,6 +1,8 @@
 package com.rakaa.wear.navigation
 
 import androidx.compose.runtime.Composable
+import androidx.navigation.NavType
+import androidx.navigation.navArgument
 import androidx.wear.compose.navigation.SwipeDismissableNavHost
 import androidx.wear.compose.navigation.composable
 import androidx.wear.compose.navigation.rememberSwipeDismissableNavController
@@ -21,10 +23,40 @@ fun RakaaNavHost() {
         startDestination = RakaaDestination.Start.route,
     ) {
         composable(RakaaDestination.Start.route) {
-            StartScreen(onNavigate = { destination -> navController.navigate(destination.route) })
+            StartScreen(
+                onSelectPrayer = { prayerType -> navController.navigate(sessionRoute(prayerType)) },
+                onNavigate = { destination -> navController.navigate(destination.route) },
+            )
         }
-        composable(RakaaDestination.Session.route) { SessionScreen() }
-        composable(RakaaDestination.Summary.route) { SummaryScreen() }
+        composable(
+            route = RakaaDestination.Session.route,
+            // The Bundle populated here is what hiltViewModel()'s SavedStateHandle reads inside
+            // SessionViewModel -- the composable itself doesn't need to re-parse this argument.
+            arguments = listOf(navArgument(ARG_PRAYER_TYPE) { type = NavType.StringType }),
+        ) {
+            SessionScreen(
+                onSessionEnded = { rakaaCount, sajdaCount, durationSeconds ->
+                    navController.navigate(summaryRoute(rakaaCount, sajdaCount, durationSeconds)) {
+                        popUpTo(RakaaDestination.Start.route)
+                    }
+                },
+            )
+        }
+        composable(
+            route = RakaaDestination.Summary.route,
+            arguments =
+                listOf(
+                    navArgument(ARG_RAKAA_COUNT) { type = NavType.IntType },
+                    navArgument(ARG_SAJDA_COUNT) { type = NavType.IntType },
+                    navArgument(ARG_DURATION_SECONDS) { type = NavType.LongType },
+                ),
+        ) { backStackEntry ->
+            SummaryScreen(
+                rakaaCount = backStackEntry.arguments?.getInt(ARG_RAKAA_COUNT) ?: 0,
+                sajdaCount = backStackEntry.arguments?.getInt(ARG_SAJDA_COUNT) ?: 0,
+                durationSeconds = backStackEntry.arguments?.getLong(ARG_DURATION_SECONDS) ?: 0L,
+            )
+        }
         composable(RakaaDestination.History.route) { HistoryScreen() }
         composable(RakaaDestination.Settings.route) { SettingsScreen() }
         composable(RakaaDestination.Onboarding.route) { OnboardingScreen() }
