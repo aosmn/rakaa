@@ -10,7 +10,7 @@ Work top to bottom within a milestone where dependencies are listed; milestones 
 - [x] [m0-03-navigation-shell.md](m0-03-navigation-shell.md) — Empty Compose screens + nav shell (verified on a real Galaxy Watch: installs, navigates, swipe-back works)
 
 ## Epic M1 — Sensor spike & trace recorder ⚠️ go/no-go gate
-- [m1-01-sensor-pipeline.md](m1-01-sensor-pipeline.md) — Accelerometer capture pipeline
+- [x] [m1-01-sensor-pipeline.md](m1-01-sensor-pipeline.md) — Accelerometer capture pipeline (verified on real Galaxy Watch: 49.8 Hz measured vs 50 Hz target)
 - [m1-02-trace-recorder.md](m1-02-trace-recorder.md) — Debug recorder + labeling + export
 - [m1-03-collect-labeled-traces.md](m1-03-collect-labeled-traces.md) — Recruit testers, collect ≥15 traces
 - [m1-04-cluster-analysis-gate.md](m1-04-cluster-analysis-gate.md) — Offline separability analysis (go/no-go)
