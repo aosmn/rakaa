@@ -80,11 +80,22 @@ class TraceRecorderViewModel
         }
 
         fun stopAndSave() {
+            stopObservingAndService()
+            val files = traceRecorder.stopRecording()
+            _uiState.update { it.copy(phase = RecordingPhase.SAVED, savedFiles = files) }
+        }
+
+        /** Discards the in-progress recording — for false starts/mistakes, not for a real prayer. */
+        fun cancelRecording() {
+            stopObservingAndService()
+            traceRecorder.cancelRecording()
+            _uiState.update { it.copy(phase = RecordingPhase.IDLE, sampleCount = 0) }
+        }
+
+        private fun stopObservingAndService() {
             observeJob?.cancel()
             observeJob = null
             context.stopService(Intent(context, TraceRecordingService::class.java))
-            val files = traceRecorder.stopRecording()
-            _uiState.update { it.copy(phase = RecordingPhase.SAVED, savedFiles = files) }
         }
 
         private fun observeSampleCount() {

@@ -40,6 +40,20 @@ To make that post-hoc labeling reliable without depending on the tester remember
 - Verified on-device: the new "Prayer: FAJR" chip renders and cycles correctly (confirmed FAJR → DHUHR on tap) via the same `adb`-driven screenshot verification used for the rest of this story. Did not re-run the full record→label→stop→pull cycle, since that mechanism is unchanged and was already verified end-to-end above — only the new chip's rendering and cycling behavior needed fresh verification.
 - `m1-03`'s recording instructions are updated to: set Prayer + Wrist + Strap → Start → pray with zero interaction → Stop & save.
 
+## Follow-up (2026-08-15): foreground service, cancel, keep-screen-on
+
+The first real prayer recording surfaced a serious bug: Samsung's Freecess power management (`MARsmini_FreecessController`) froze the app process within seconds of the screen going idle, and — worse — a backgrounded/recreated Activity had no way to know a recording was already in progress, showing the idle "Start recording" screen again. Tapping Start there would have wiped the in-progress recording via `reset()`.
+
+Fixed properly, not patched around:
+
+- **`TraceRecordingService`** (new, foreground service) now owns the `SensorPipeline` subscription instead of a ViewModel-scoped coroutine, so recording survives Activity backgrounding/recreation and OEM freeze attempts.
+- **`TraceRecorder`** (now `@Singleton`) owns `isRecording`, `sampleCount`, and the in-progress `TraceMetadata` directly — the durable source of truth a freshly created ViewModel can re-sync from, rather than assuming idle. `startRecording(metadata)`/`stopRecording(): TraceFiles` replaced the old `reset()`/`writeTrace(metadata)` pair so metadata is captured once at start (survives recreation) instead of read fresh from UI state at stop (which could be wrong/default after recreation).
+- Verified on real hardware twice: (1) triggered a genuine backgrounding via a monitored wait, confirmed the service stayed `isForeground=true` and reopening showed the correct live sample count instead of resetting; (2) after installing the fix, repeated the same test and confirmed identical correct behavior.
+- **Live tap-to-label removed entirely** (button, `TraceRecorder.addLabel`/`labelCount`, `labels.csv` writing) — dead code once hands-off recording was adopted above; nothing called it anymore.
+- **Screen now stays on while actively recording** (`View.keepScreenOn`, toggled via a `DisposableEffect` keyed on recording phase) — Wear OS hands the display to the watch face after ~15s of no touch, which isn't a data-safety issue (the foreground service keeps recording regardless) but was confusing testers watching the sample count disappear.
+- **Added a Cancel action** during recording (secondary-styled, below Stop & save so it isn't the easy tap target) for discarding false starts/mistakes without writing files — added after cleaning up 5 short test recordings and 2 discarded prayers by hand from the first real session; this makes that cleanup unnecessary going forward. `TraceRecorder.cancelRecording()` clears in-memory state without touching disk. Verified on-device: started a recording (52 samples), tapped Cancel, confirmed the UI returned to the idle screen and the device's `traces/` directory didn't even exist (nothing was ever written).
+- 6 `TraceRecorderTest` cases now, including one that directly reproduces the recreation bug (a fresh observer must see `isRecording=true` and the real accumulated count, not a reset state) and two covering cancel (discards without writing; a subsequent recording doesn't include the cancelled data).
+
 ## Technical notes
 Reference: `PLAN.md` §3 `TraceRecorder`, §4 M1 exit criterion. This is the highest-leverage story in the whole backlog — it produces the data that determines whether the project's core technical bet is sound.
 

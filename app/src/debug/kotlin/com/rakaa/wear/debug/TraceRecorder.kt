@@ -67,6 +67,14 @@ class TraceRecorder
             _sampleCount.value = accelSamples.size
         }
 
+        /** Discards the in-progress recording without writing any files — for false starts/mistakes. */
+        fun cancelRecording() {
+            accelSamples.clear()
+            currentMetadata = null
+            _sampleCount.value = 0
+            _isRecording.value = false
+        }
+
         fun stopRecording(): TraceFiles {
             val metadata = requireNotNull(currentMetadata) { "stopRecording() called with no recording in progress" }
             _isRecording.value = false

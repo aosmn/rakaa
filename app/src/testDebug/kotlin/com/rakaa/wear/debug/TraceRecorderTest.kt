@@ -1,5 +1,6 @@
 package com.rakaa.wear.debug
 
+import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.rakaa.wear.detection.AccelSample
 import org.junit.Assert.assertEquals
@@ -9,6 +10,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.io.File
 
 @RunWith(RobolectricTestRunner::class)
 class TraceRecorderTest {
@@ -90,5 +92,37 @@ class TraceRecorderTest {
         val files = recorder.stopRecording()
         assertEquals(3, files.sampleCount)
         assertFalse(recorder.isRecording.value)
+    }
+
+    @Test
+    fun `cancelRecording discards accumulated samples without writing any files`() {
+        recorder.startRecording(TraceMetadata(Wrist.LEFT, StrapFit.SNUG, PrayerType.DHUHR))
+        recorder.addSample(AccelSample(timestampNanos = 1_000L, x = 0f, y = 0f, z = 0f))
+        recorder.addSample(AccelSample(timestampNanos = 2_000L, x = 0f, y = 0f, z = 0f))
+
+        val tracesDir = File(ApplicationProvider.getApplicationContext<Context>().getExternalFilesDir(null), "traces")
+        val filesBefore = tracesDir.listFiles()?.size ?: 0
+
+        recorder.cancelRecording()
+
+        assertFalse(recorder.isRecording.value)
+        assertEquals(0, recorder.sampleCount.value)
+        assertEquals(filesBefore, tracesDir.listFiles()?.size ?: 0)
+    }
+
+    @Test
+    fun `a recording started after a cancelled one does not include the cancelled data`() {
+        recorder.startRecording(TraceMetadata(Wrist.LEFT, StrapFit.SNUG, PrayerType.FAJR))
+        recorder.addSample(AccelSample(timestampNanos = 1_000L, x = 0f, y = 0f, z = 0f))
+        recorder.addSample(AccelSample(timestampNanos = 2_000L, x = 0f, y = 0f, z = 0f))
+        recorder.cancelRecording()
+
+        recorder.startRecording(TraceMetadata(Wrist.RIGHT, StrapFit.LOOSE, PrayerType.ASR))
+        recorder.addSample(AccelSample(timestampNanos = 3_000L, x = 0f, y = 0f, z = 0f))
+        val files = recorder.stopRecording()
+
+        assertEquals(1, files.sampleCount)
+        val accelLines = files.accelCsv.readLines()
+        assertEquals(2, accelLines.size) // header + the one sample from after the cancel
     }
 }

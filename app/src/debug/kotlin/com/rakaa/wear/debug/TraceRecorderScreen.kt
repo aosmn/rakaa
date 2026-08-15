@@ -40,6 +40,7 @@ fun TraceRecorderScreen(
             RecordingContent(
                 uiState = uiState,
                 onStop = viewModel::stopAndSave,
+                onCancel = viewModel::cancelRecording,
             )
         RecordingPhase.SAVED ->
             SavedContent(
@@ -107,6 +108,7 @@ private fun IdleContent(
 private fun RecordingContent(
     uiState: TraceRecorderUiState,
     onStop: () -> Unit,
+    onCancel: () -> Unit,
 ) {
     ScalingLazyColumn(modifier = Modifier.fillMaxSize()) {
         item { Text(text = "${uiState.sampleCount} samples") }
@@ -115,6 +117,15 @@ private fun RecordingContent(
                 onClick = onStop,
                 label = { Text(text = "Stop & save") },
                 colors = ChipDefaults.primaryChipColors(),
+            )
+        }
+        item {
+            // Secondary styling and placed below Stop & save so it isn't the
+            // default/easy tap target — this discards data, Stop & save doesn't.
+            Chip(
+                onClick = onCancel,
+                label = { Text(text = "Cancel") },
+                colors = ChipDefaults.secondaryChipColors(),
             )
         }
     }
