@@ -1,14 +1,13 @@
 package com.rakaa.wear.detection
 
-import kotlinx.coroutines.flow.asFlow
-import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
 /**
  * Real-data validation for [CalibrationMatcher]/[CalibrationProfile], both built
- * from windows in the Dhuhr trace (`20260815_172442_977`):
+ * from windows in the Dhuhr trace (`20260815_172442_977`) via the shared
+ * [buildGoldenCalibrationProfile] fixture:
  *
  * 1. Held-out validation: classifies isolated windows from a *different* trace
  *    (Asr, `20260815_171939_352`) — proving the calibration generalizes across
@@ -17,7 +16,9 @@ import org.junit.Test
  *    through the complete production chain and asserts the correct rakaa/sajda
  *    counts — this is what caught the false-rakaa bug (jalsa flickering as
  *    sujood) that motivated adding [CalibrationProfile.jalsaCentroid] as a
- *    second negative example, and proves the fix on real data.
+ *    second negative example, and proves the fix on real data. [GoldenTraceTest]
+ *    is the permanent, per-trace version of this same idea — this test stays as
+ *    a compact sanity check tied specifically to the fix, not a replacement.
  *
  * All traces are the same person/wrist/strap (only data collected so far), so
  * neither test validates cross-person generalization — that's exactly the gap
@@ -39,7 +40,7 @@ class CalibrationMatcherRealTraceTest {
     @Test
     fun `calibration profile built from one trace correctly classifies held-out windows from another`() =
         runTest {
-            val profile = buildProfile()
+            val profile = buildGoldenCalibrationProfile()
             val matcher = CalibrationMatcher(profile)
 
             val heldOutSajda1 = combinedFeatures(heldOutTrace, 67.0, 68.0)
@@ -63,14 +64,14 @@ class CalibrationMatcherRealTraceTest {
      * a real `PrayerStateMachine`) and asserts the exact known structure of each
      * prayer: all 3 traces are confirmed real 4-rakaat prayers with no sahw/tilawah.
      *
-     * This is a targeted regression proof for this specific fix, not `m2-05`'s
-     * formal golden-trace harness (per-trace JVM test cases wired into CI with
-     * accuracy reporting) -- that remains separate, not-yet-started work.
+     * This is a targeted regression proof for this specific fix; [GoldenTraceTest] is
+     * `m2-05`'s formal, permanent version (per-trace JVM test cases against a golden
+     * event-list file, wired into CI, with accuracy reporting).
      */
     @Test
     fun `the full pipeline correctly counts all 3 real traces as 4-rakaa prayers`() =
         runTest {
-            val profile = buildProfile()
+            val profile = buildGoldenCalibrationProfile()
 
             val dhuhrEvents = runFullPipeline(calibrationTrace, PrayerType.DHUHR, profile)
             assertEquals(4, dhuhrEvents.count { it is PrayerEvent.RakaaCompleted })
@@ -88,66 +89,4 @@ class CalibrationMatcherRealTraceTest {
             assertEquals(4, asr2Events.count { it is PrayerEvent.RakaaCompleted })
             assertEquals(9, asr2Events.count { it is PrayerEvent.SajdaDetected })
         }
-
-    private suspend fun runFullPipeline(
-        fileName: String,
-        prayerType: PrayerType,
-        profile: CalibrationProfile,
-    ): List<PrayerEvent> {
-        val matcher = CalibrationMatcher(profile)
-        val samples = loadTrace(fileName)
-        val gravityVectors = GravityEstimator().estimate(samples.asFlow())
-        val windows = WindowFeatureExtractor().extract(gravityVectors).toList()
-
-        var currentNanos = windows.first().windowStartNanos
-        val clock = Clock { currentNanos }
-        val stateMachine = PrayerStateMachine(clock, prayerType)
-
-        val events = mutableListOf<PrayerEvent>()
-        for (window in windows) {
-            currentNanos = window.windowStartNanos
-            events += stateMachine.onPostureClassified(matcher.classify(window).posture)
-        }
-        return events
-    }
-
-    private suspend fun buildProfile(): CalibrationProfile {
-        val sujoodWindow = combinedFeatures(calibrationTrace, 39.0, 41.0)
-        val rukuWindow = combinedFeatures(calibrationTrace, 33.6, 34.3)
-        val jalsaWindow = combinedFeatures(calibrationTrace, 154.0, 155.0)
-        return CalibrationProfile(
-            sujoodCentroid = sujoodWindow.meanGravity.toOrientation(),
-            rukuCentroid = rukuWindow.meanGravity.toOrientation(),
-            jalsaCentroid = jalsaWindow.meanGravity.toOrientation(),
-            stillnessVarianceThreshold = 0.01,
-        )
-    }
-
-    /**
-     * Runs the real GravityEstimator -> WindowFeatureExtractor pipeline over a
-     * trace and averages every 0.5s window's features within [startSeconds,
-     * endSeconds) into one combined feature set — reusing the already-tested
-     * production stages rather than re-deriving mean/variance math a third time.
-     */
-    private suspend fun combinedFeatures(
-        fileName: String,
-        startSeconds: Double,
-        endSeconds: Double,
-    ): WindowFeatures {
-        val samples = loadTrace(fileName)
-        val t0 = samples.first().timestampNanos
-        val startNanos = t0 + (startSeconds * 1_000_000_000L).toLong()
-        val endNanos = t0 + (endSeconds * 1_000_000_000L).toLong()
-
-        val gravityVectors = GravityEstimator().estimate(samples.asFlow())
-        val windows = WindowFeatureExtractor().extract(gravityVectors).toList()
-        val inRange = windows.filter { it.windowStartNanos in startNanos until endNanos }
-
-        val meanX = inRange.map { it.meanGravity.x }.average()
-        val meanY = inRange.map { it.meanGravity.y }.average()
-        val meanZ = inRange.map { it.meanGravity.z }.average()
-        val meanVariance = inRange.map { it.variance }.average()
-
-        return WindowFeatures(startNanos, endNanos, GravityVector(startNanos, meanX, meanY, meanZ), meanVariance)
-    }
 }

@@ -29,9 +29,9 @@ Sajda timestamps are identified **after the fact**, from the accelerometer signa
 
 ## Progress (2026-08-15)
 
-First real recording session, from `alaa`, directly surfaced the app-backgrounding bug fixed in `m1-02`'s follow-up notes — two early recordings were discarded as not real/complete prayers (cut short by that bug and a subsequent retry), alongside five sub-15-second recordings that were wrist/strap/prayer-toggle testing, not prayers. 3 real, complete recordings committed to `core-detection/src/test/resources/traces/` — see `MANIFEST.md` there for the live tracking table against this story's acceptance criteria (person/wrist/strap/prayer coverage). None labeled yet (labels are a separate offline step, not yet done for any trace).
+First real recording session, from `alaa`, directly surfaced the app-backgrounding bug fixed in `m1-02`'s follow-up notes — two early recordings were discarded as not real/complete prayers (cut short by that bug and a subsequent retry), alongside five sub-15-second recordings that were wrist/strap/prayer-toggle testing, not prayers. 3 real, complete recordings committed to `core-detection/src/test/resources/traces/` — see `MANIFEST.md` there for the live tracking table against this story's acceptance criteria (person/wrist/strap/prayer coverage). All 3 are now labeled: `m2-05` added a committed `_expected_events.csv` golden file per trace and a `GoldenTraceTest` JVM test case for each.
 
-**Status: 3/15 traces, 1/3 people, RIGHT wrist only, no loose-strap/ruku-heavy/sahw traces yet, 0 labeled.** Not close to done — recruiting ≥2 more people and covering the remaining wrist/strap/prayer-type variations is still outstanding.
+**Status: 3/15 traces, 1/3 people, RIGHT wrist only, no loose-strap/ruku-heavy/sahw traces yet, 3/3 labeled.** Not close to done — recruiting ≥2 more people and covering the remaining wrist/strap/prayer-type variations is still outstanding.
 
 ## Dependencies
 Blocked by: m1-02-trace-recorder.md
