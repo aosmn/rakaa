@@ -13,4 +13,10 @@ enum class RakaaDestination(
     History("history"),
     Settings("settings"),
     Onboarding("onboarding"),
+
+    /**
+     * Debug-only (see app/src/debug); the route exists here so Start can reference
+     * it, but the screen it points to does not compile into release builds.
+     */
+    TraceRecorder("trace_recorder"),
 }

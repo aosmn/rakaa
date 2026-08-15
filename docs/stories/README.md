@@ -11,7 +11,7 @@ Work top to bottom within a milestone where dependencies are listed; milestones 
 
 ## Epic M1 — Sensor spike & trace recorder ⚠️ go/no-go gate
 - [x] [m1-01-sensor-pipeline.md](m1-01-sensor-pipeline.md) — Accelerometer capture pipeline (verified on real Galaxy Watch: 49.8 Hz measured vs 50 Hz target)
-- [m1-02-trace-recorder.md](m1-02-trace-recorder.md) — Debug recorder + labeling + export
+- [x] [m1-02-trace-recorder.md](m1-02-trace-recorder.md) — Debug recorder + labeling + export (verified end-to-end on real Galaxy Watch: recorded, labeled, exported, adb-pulled and inspected)
 - [m1-03-collect-labeled-traces.md](m1-03-collect-labeled-traces.md) — Recruit testers, collect ≥15 traces
 - [m1-04-cluster-analysis-gate.md](m1-04-cluster-analysis-gate.md) — Offline separability analysis (go/no-go)
 

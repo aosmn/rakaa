@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.wear.compose.navigation.SwipeDismissableNavHost
 import androidx.wear.compose.navigation.composable
 import androidx.wear.compose.navigation.rememberSwipeDismissableNavController
+import com.rakaa.wear.debug.debugRoutes
 import com.rakaa.wear.ui.screens.HistoryScreen
 import com.rakaa.wear.ui.screens.OnboardingScreen
 import com.rakaa.wear.ui.screens.SessionScreen
@@ -27,5 +28,6 @@ fun RakaaNavHost() {
         composable(RakaaDestination.History.route) { HistoryScreen() }
         composable(RakaaDestination.Settings.route) { SettingsScreen() }
         composable(RakaaDestination.Onboarding.route) { OnboardingScreen() }
+        debugRoutes(navController)
     }
 }

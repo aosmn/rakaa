@@ -8,16 +8,20 @@ import androidx.wear.compose.foundation.lazy.items
 import androidx.wear.compose.material.Chip
 import androidx.wear.compose.material.ChipDefaults
 import androidx.wear.compose.material.Text
+import com.rakaa.wear.BuildConfig
 import com.rakaa.wear.navigation.RakaaDestination
 
 private val navigableFromStart =
-    listOf(
-        RakaaDestination.Session,
-        RakaaDestination.Summary,
-        RakaaDestination.History,
-        RakaaDestination.Settings,
-        RakaaDestination.Onboarding,
-    )
+    buildList {
+        add(RakaaDestination.Session)
+        add(RakaaDestination.Summary)
+        add(RakaaDestination.History)
+        add(RakaaDestination.Settings)
+        add(RakaaDestination.Onboarding)
+        // Debug-only entry point; the screen it navigates to doesn't exist in release
+        // builds at all (see app/src/debug), this just keeps it from being reachable.
+        if (BuildConfig.DEBUG) add(RakaaDestination.TraceRecorder)
+    }
 
 @Composable
 fun StartScreen(onNavigate: (RakaaDestination) -> Unit) {
