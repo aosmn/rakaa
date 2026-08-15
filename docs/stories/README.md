@@ -1,0 +1,53 @@
+# Rakaa for Wear OS — Story Backlog
+
+Breaks down [PLAN.md](../PLAN.md) into implementable stories, grouped by milestone (epic). Each story is a separate file, numbered `<milestone>-<seq>-<slug>.md`, and stands alone: user story, acceptance criteria, technical notes, dependencies.
+
+Work top to bottom within a milestone where dependencies are listed; milestones themselves are sequential per `PLAN.md` (each has an exit criterion gating the next).
+
+## Epic M0 — Scaffold
+- [x] [m0-01-gradle-scaffold.md](m0-01-gradle-scaffold.md) — Multi-module Gradle project setup
+- [x] [m0-02-ci-pipeline.md](m0-02-ci-pipeline.md) — CI: assemble, JVM tests, lint (workflow written + all tasks verified locally; execution unverified — no git remote yet)
+- [m0-03-navigation-shell.md](m0-03-navigation-shell.md) — Empty Compose screens + nav shell
+
+## Epic M1 — Sensor spike & trace recorder ⚠️ go/no-go gate
+- [m1-01-sensor-pipeline.md](m1-01-sensor-pipeline.md) — Accelerometer capture pipeline
+- [m1-02-trace-recorder.md](m1-02-trace-recorder.md) — Debug recorder + labeling + export
+- [m1-03-collect-labeled-traces.md](m1-03-collect-labeled-traces.md) — Recruit testers, collect ≥15 traces
+- [m1-04-cluster-analysis-gate.md](m1-04-cluster-analysis-gate.md) — Offline separability analysis (go/no-go)
+
+## Epic M2 — Detection core
+- [m2-01-gravity-estimator.md](m2-01-gravity-estimator.md) — Low-pass gravity vector filter
+- [m2-02-window-feature-extractor.md](m2-02-window-feature-extractor.md) — Windowed feature extraction
+- [m2-03-calibration-matcher.md](m2-03-calibration-matcher.md) — PostureClassifier v1 (calibration matcher)
+- [m2-04-prayer-state-machine.md](m2-04-prayer-state-machine.md) — Rakaa/sajda state machine
+- [m2-05-golden-trace-harness.md](m2-05-golden-trace-harness.md) — Golden-trace regression test harness
+
+## Epic M3 — Live session vertical slice
+- [m3-01-session-service.md](m3-01-session-service.md) — Foreground SessionService + wake lock
+- [m3-02-dnd-controller.md](m3-02-dnd-controller.md) — DND save/set/restore
+- [m3-03-minimal-session-flow.md](m3-03-minimal-session-flow.md) — Start → Session → Summary (interactive only)
+
+## Epic M4 — In-prayer hardening
+- [m4-01-ambient-mode.md](m4-01-ambient-mode.md) — Ambient screen + dim numeral
+- [m4-02-touch-lock.md](m4-02-touch-lock.md) — Touch lock + swipe-dismiss block
+- [m4-03-ongoing-activity.md](m4-03-ongoing-activity.md) — Ongoing Activity session pin
+- [m4-04-session-end-detector.md](m4-04-session-end-detector.md) — Walk-away / button / timeout end
+- [m4-05-haptics-controller.md](m4-05-haptics-controller.md) — Sajda tick, rakaa count, final-rakaa cue
+
+## Epic M5 — Onboarding, calibration & surfaces
+- [m5-01-calibration-wizard.md](m5-01-calibration-wizard.md) — Practice sujood/ruku calibration wizard
+- [m5-02-dnd-onboarding.md](m5-02-dnd-onboarding.md) — DND permission deep-link flow
+- [m5-03-settings-screen.md](m5-03-settings-screen.md) — Settings screen
+- [m5-04-history-screen.md](m5-04-history-screen.md) — Session history
+- [m5-05-tile.md](m5-05-tile.md) — Quick-start tile with time-of-day default
+
+## Epic M6 — Beta & polish
+- [m6-01-battery-bench.md](m6-01-battery-bench.md) — Battery benchmarking & optimization
+- [m6-02-device-matrix.md](m6-02-device-matrix.md) — Device compatibility pass
+- [m6-03-localization-rtl.md](m6-03-localization-rtl.md) — Arabic localization + RTL audit
+- [m6-04-accessibility.md](m6-04-accessibility.md) — TalkBack accessibility pass
+- [m6-05-play-beta-rollout.md](m6-05-play-beta-rollout.md) — Play listing + closed beta
+- [m6-06-golden-set-expansion.md](m6-06-golden-set-expansion.md) — Expand golden set from beta traces
+
+## Post-1.0 (not yet broken into stories)
+Taraweeh mode, seated-prayer profile, opt-in labeled recording → TFLite v2 classifier, prayer-times tile defaults. See `DESIGN-WEAROS.md` §5.
