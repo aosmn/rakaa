@@ -17,23 +17,27 @@ import com.rakaa.wear.detection.CalibrationMatcher
 import com.rakaa.wear.detection.DetectionPipeline
 import com.rakaa.wear.detection.PrayerType
 import com.rakaa.wear.detection.defaultCalibrationProfile
+import com.rakaa.wear.dnd.DndController
 import com.rakaa.wear.sensors.SensorPipeline
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 /**
  * Foreground service owning a live prayer session: wires [SensorPipeline] into
  * the real [DetectionPipeline] and forwards emitted events to [SessionRepository]
- * (`PLAN.md` §3). Started via intent from tile/UI (the tile itself is m5-05; the
- * intent contract here is deliberately minimal — just enough for m3-03 to build
- * the real Start screen against).
+ * (`PLAN.md` §3), and saves/sets/restores Do Not Disturb around the session via
+ * [DndController] (m3-02). Started via intent from tile/UI (the tile itself is
+ * m5-05; the intent contract here is deliberately minimal — just enough for
+ * m3-03 to build the real Start screen against).
  *
- * Deliberately thin: DND (m3-02), haptics (m4-05), and the step-detector/button/
+ * Deliberately thin otherwise: haptics (m4-05) and the step-detector/button/
  * timeout session-end triggers (m4-04) are separate stories layered onto this
  * same service later, not built here.
  */
@@ -44,6 +48,9 @@ class SessionService : Service() {
 
     @Inject
     lateinit var sessionRepository: SessionRepository
+
+    @Inject
+    lateinit var dndController: DndController
 
     private val scope = CoroutineScope(SupervisorJob())
     private var collectJob: Job? = null
@@ -63,6 +70,7 @@ class SessionService : Service() {
         if (collectJob == null) {
             val prayerType = intent.readPrayerType()
             sessionRepository.startSession(prayerType)
+            scope.launch { dndController.startSession() }
 
             val pipeline = DetectionPipeline(CalibrationMatcher(defaultCalibrationProfile), prayerType)
             val samples = sensorPipeline.accelSamples(maxReportLatencyUs = HAPTICS_LATENCY_US)
@@ -76,6 +84,20 @@ class SessionService : Service() {
 
     override fun onDestroy() {
         collectJob?.cancel()
+        // NonCancellable: the DND restore must get a real chance to run even
+        // though scope.cancel() (below) is about to fire -- launched before
+        // that cancel call so it isn't skipped entirely, per this story's
+        // "restore wrapped in finally, triggered from onDestroy" requirement.
+        // Deliberately not gating the (already synchronous, already-verified)
+        // wake lock release on this async restore completing -- the restore's
+        // own timeout-independent backstop is app-start reconciliation, not a
+        // held wake lock; see this story's implementation notes for the
+        // reasoning.
+        scope.launch {
+            withContext(NonCancellable) {
+                dndController.endSession()
+            }
+        }
         scope.cancel()
         releaseWakeLock()
         sessionRepository.endSession()

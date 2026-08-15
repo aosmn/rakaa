@@ -1,0 +1,13 @@
+syntax = "proto3";
+
+option java_package = "com.rakaa.wear.data";
+option java_multiple_files = true;
+
+// The pre-session interruption filter, persisted before DND is set (PLAN.md
+// §6 risk 4) so a crash mid-session can't leave the watch stuck in DND.
+// has_pending_restore is true from the moment a session sets DND until the
+// saved filter is confirmed restored -- app-start reconciliation checks it.
+message DndState {
+  bool has_pending_restore = 1;
+  int32 saved_interruption_filter = 2;
+}

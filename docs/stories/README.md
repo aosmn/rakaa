@@ -25,7 +25,7 @@ _Started ahead of `m1-04`'s formal go/no-go closing, by explicit decision — se
 
 ## Epic M3 — Live session vertical slice
 - [x] [m3-01-session-service.md](m3-01-session-service.md) — Foreground SessionService + wake lock (new `DetectionPipeline` in `core-detection` wires the real M2 chain live, reused by golden-trace tests too; 7 `SessionRepositoryTest` + 7 Robolectric `SessionServiceTest` cases; not yet verified on a real device — see its notes)
-- [m3-02-dnd-controller.md](m3-02-dnd-controller.md) — DND save/set/restore
+- [x] [m3-02-dnd-controller.md](m3-02-dnd-controller.md) — DND save/set/restore (Proto DataStore set up for the first time — protobuf-gradle-plugin bump to 0.10.0 needed for AGP 9 support; 10 `DndControllerTest` cases as a real plain-JVM temp-file DataStore, no mocks; persist-before-act and finally-wrapped-restore both proven by injecting failures, not just implemented; instrumented test written but not executed — no device in this environment)
 - [m3-03-minimal-session-flow.md](m3-03-minimal-session-flow.md) — Start → Session → Summary (interactive only)
 
 ## Epic M4 — In-prayer hardening

@@ -43,6 +43,8 @@ detekt {
 dependencies {
     implementation(project(":core-detection"))
     implementation(project(":core-data"))
+    implementation(libs.androidx.datastore)
+    implementation(libs.protobuf.kotlin.lite)
 
     implementation(libs.hilt.android)
     ksp(libs.hilt.android.compiler)
