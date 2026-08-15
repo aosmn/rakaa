@@ -20,8 +20,8 @@ _Started ahead of `m1-04`'s formal go/no-go closing, by explicit decision — se
 - [x] [m2-01-gravity-estimator.md](m2-01-gravity-estimator.md) — Low-pass gravity vector filter (7 tests incl. a real-trace sanity check; two real test bugs found and fixed by investigation, not by loosening thresholds blindly)
 - [x] [m2-02-window-feature-extractor.md](m2-02-window-feature-extractor.md) — Windowed feature extraction (5 tests incl. real-trace held-vs-transition contrast; two real test bugs found and fixed by re-deriving from the actual per-window computation)
 - [x] [m2-03-calibration-matcher.md](m2-03-calibration-matcher.md) — PostureClassifier v1 (calibration matcher) (6 tests incl. real held-out cross-trace validation; thresholds tuned on single-person/single-wrist data, re-tune tracked as a known limitation)
-- [x] [m2-04-prayer-state-machine.md](m2-04-prayer-state-machine.md) — Rakaa/sajda state machine (11 tests with a fake clock: sustained-hold/jalsa-gap boundaries, full prayer, sahw, tilawah, pause, timeout, open mode)
-- [m2-05-golden-trace-harness.md](m2-05-golden-trace-harness.md) — Golden-trace regression test harness
+- [x] [m2-04-prayer-state-machine.md](m2-04-prayer-state-machine.md) — Rakaa/sajda state machine (11 tests with a fake clock: sustained-hold/jalsa-gap boundaries, full prayer, sahw, tilawah, pause, timeout, open mode) — ⚠️ real-data follow-up needed, see its notes
+- [m2-05-golden-trace-harness.md](m2-05-golden-trace-harness.md) — Golden-trace regression test harness — ⚠️ paused: full-pipeline run against real traces found a false-rakaa bug (see `m2-04`'s notes); resuming needs that fixed first, not just more wiring
 
 ## Epic M3 — Live session vertical slice
 - [m3-01-session-service.md](m3-01-session-service.md) — Foreground SessionService + wake lock
