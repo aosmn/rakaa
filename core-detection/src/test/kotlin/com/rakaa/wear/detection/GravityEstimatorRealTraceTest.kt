@@ -76,12 +76,4 @@ class GravityEstimatorRealTraceTest {
                 cosineSimilarity > 0.95,
             )
         }
-
-    private fun loadTrace(fileName: String): List<AccelSample> {
-        val resource = requireNotNull(javaClass.classLoader.getResourceAsStream("traces/$fileName"))
-        return resource.bufferedReader().readLines().drop(1).map { line ->
-            val columns = line.split(",")
-            AccelSample(columns[0].toLong(), columns[1].toFloat(), columns[2].toFloat(), columns[3].toFloat())
-        }
-    }
 }
