@@ -42,6 +42,7 @@ _Started ahead of `m1-04`'s formal go/no-go closing, by explicit decision — se
 - [m5-04-history-screen.md](m5-04-history-screen.md) — Session history
 - [m5-05-tile.md](m5-05-tile.md) — Quick-start tile with time-of-day default
 - [x] [m5-06-activity-recognition-permission.md](m5-06-activity-recognition-permission.md) — Request `ACTIVITY_RECOGNITION` before starting a session (jumped the queue: found on-device during `m4-01` testing that the `dataSync` FGS fallback has a shared 6h/24h budget that can silently kill a real session once exhausted — see story for evidence; `StartScreen` now requests the permission opportunistically before navigating to Session, no `SessionService` changes needed; verified on-device — session now survives screen dimming instead of being killed)
+- [m5-07-ambient-sajda-dots-and-dimness.md](m5-07-ambient-sajda-dots-and-dimness.md) — Ambient sajda progress dots (within-rakaa 0/1/2, resets each rakaa) + user-configurable numeral dimness — design decided 2026-08-16 (`DESIGN-WEAROS.md` §2 updated), blocked on `m5-03`'s Settings screen existing to host the dimness control
 
 ## Epic M6 — Beta & polish
 - [m6-01-battery-bench.md](m6-01-battery-bench.md) — Battery benchmarking & optimization

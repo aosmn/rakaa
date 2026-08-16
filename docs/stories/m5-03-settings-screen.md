@@ -13,5 +13,7 @@ As a user, I want a single place to control haptic modes, session timeout, and r
 ## Technical notes
 Reference: `PLAN.md` §3 core-data `SettingsProto`, §3 app UI table.
 
+Added scope (2026-08-16, `m5-07`): this screen also needs an ambient-numeral-dimness control once built — `m5-07` is blocked on this story existing at all, rather than building its own bespoke settings surface. Worth including in the same `SettingsProto`/screen pass rather than bolting on separately later.
+
 ## Dependencies
 Blocked by: m4-05-haptics-controller.md, m5-01-calibration-wizard.md

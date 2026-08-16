@@ -43,8 +43,8 @@ Priority order:
 - **Grace period:** 5-second countdown after start so the user can drop their wrist and begin.
 
 ### During prayer — the ambient screen
-- The session runs in **ambient (always-on) mode**: near-black background, one dim numeral (current rakaa), nothing else. No animation, no seconds ticking, no ring.
-- Ambient refresh is normally once per minute; the app additionally invalidates the display on each rakaa increment, so the numeral is always current. A rakaa takes ~a minute anyway.
+- The session runs in **ambient (always-on) mode**: near-black background, one dim numeral (current rakaa), plus two small dots below it showing sajda progress *within the current rakaa* (both empty → first sajda → both filled, resetting each rakaa) — nothing else. No animation, no seconds ticking, no ring. Numeral dimness is user-configurable (a Settings-screen control, `m5-07` — tracked separately, blocked on `m5-03`'s Settings screen existing at all).
+- Ambient refresh is normally once per minute; the app additionally invalidates the display on each rakaa increment, so the numeral is always current. A rakaa takes ~a minute anyway. (In practice, found during `m4-01` that no current Wear OS ambient API exposes an app-triggerable early-invalidate hook at all — see that story's notes; the numeral/dots are drawn from live state so they're never stale-by-construction, but the *redraw* itself only happens on the system's own ~once/minute schedule.)
 - **Glance moment:** during tashahhud the hands rest on the thighs — the watch face is naturally in view with zero extra movement. That's the designed doubt-resolution moment. (Wrist-raise to interactive mode also works but requires more motion; the ambient numeral makes it unnecessary.)
 - **Touch is disabled** for the whole session (sleeves, mat contact, sujood pressure would cause phantom touches). Only the hardware button interacts.
 - **Ongoing Activity API** pins the session to the watch face and recents, so an accidental exit is one tap from recovery.
