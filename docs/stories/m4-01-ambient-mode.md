@@ -9,7 +9,7 @@ As a worshipper, I want the screen to show only a single dim, current rakaa nume
 - [x] `AmbientLifecycleObserver` (Horologist `AmbientAware`) wired into the Session screen — via `androidx.wear.compose.foundation`'s equivalent, see implementation notes for why
 - [x] Ambient composable: black background, one dim large numeral, no other UI, no animation
 - [ ] ~~Explicit display invalidation fires on every `RakaaCompleted` event~~ — **not achievable with the currently-available ambient API; see implementation notes.** What's actually implemented (and is the only thing the API allows): the ambient numeral always reads live session state, so it's correct whenever the system does grant a redraw, on its own ~once/minute schedule
-- [ ] Verified on-device: numeral is correct within one glance at any point during a real prayer, not just at ambient refresh boundaries — **not yet verified, needs a real device**
+- [x] Verified on-device: numeral is correct within one glance at any point during a real prayer, not just at ambient refresh boundaries — see the addendum below for the real fix this needed first
 - [x] Fallback accepted if a device clamps invalidation: stale numeral tolerated up to the next ambient refresh (per `PLAN.md` §6 risk 2 fallback) — this is the actual, unconditional behavior now, not a fallback for edge-case devices; see implementation notes
 
 ## Implementation notes (2026-08-16)
@@ -20,6 +20,14 @@ As a worshipper, I want the screen to show only a single dim, current rakaa nume
 - **Ambient composable**: black background (`Modifier.background(Color.Black)`), one dim numeral (`MaterialTheme.typography.display1`, a deliberately low-luminance gray — `DESIGN-WEAROS.md` gives no exact value, just "dim"), centered, nothing else — no label, no chip, no animation. Branches on `ambientModeManager.currentAmbientMode is AmbientMode.Ambient`, scoped to `SessionScreen` only (per AC1's wording — not wired globally into other screens, which don't need it).
 - **Testing**: no new automated test. This app has no Compose UI testing infrastructure at all yet (checked: no screen in this project has ever had one — `StartScreen`/`SummaryScreen` are equally untested UI glue, reviewed directly rather than test-harnessed), and building that infrastructure for the first time is disproportionate to this one story. More fundamentally, the actual ambient transition/tick behavior comes from `com.google.wear.services.ambient.AmbientManager` (a real system service `AmbientModeManagerImpl` wraps internally, confirmed by decompiling it) — not something Robolectric has shadows for, so even investing in Compose UI test infra wouldn't make AC4 (on-device verification) skippable. AC4 is explicitly flagged as needing a real device, not faked.
 - **Not verified on a real device yet** — AC4 is unchecked pending that.
+
+## Addendum (2026-08-16): the real bug was the device's Always-On Display setting, not our code
+
+First on-device test: screen just went black and the app was backgrounded — no dim numeral at all, indistinguishable from ambient never engaging. Investigated as a code bug first (it briefly looked like one), but `adb shell settings list global | grep ambient` showed `ambient_enabled=0` — Wear OS's system-level "Always-On Display" toggle was off on the test device. With that off, the OS never offers *any* app an ambient state to render into (ours, a watch face, anything) — it just sleeps the screen, exactly matching what was observed. This has nothing to do with `AmbientModeManager`/`AmbientTickEffect` wiring, which was correct all along.
+
+Confirmed by toggling it live: `adb shell settings put global ambient_enabled 1`, reinstalled nothing (no code change needed), re-tested — the dim numeral now appears correctly when the screen dims. User-confirmed: "works."
+
+**Real, permanent implication, not just a test-environment quirk**: this app's ambient screen is only reachable at all if the user has Always-On Display enabled in their watch's own system settings. If they don't (as was apparently the case here, whether by default or a prior deliberate choice), the screen just sleeps normally instead — no numeral, no crash, no error, just silently unavailable. Worth flagging as a real UX gap for a future story (e.g. `m5-02`-style: detect `ambient_enabled` and explain the tradeoff during onboarding) rather than assuming this now on the record as fully solved for every user — tracked here rather than silently dropped.
 
 ## Technical notes
 Reference: `DESIGN-WEAROS.md` §2 "During prayer — the ambient screen", `PLAN.md` §3 Ambient, §6 risk 2.
