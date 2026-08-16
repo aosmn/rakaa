@@ -12,15 +12,18 @@ import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
+import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import androidx.wear.ongoing.OngoingActivity
+import com.rakaa.wear.BuildConfig
 import com.rakaa.wear.MainActivity
 import com.rakaa.wear.R
 import com.rakaa.wear.calibration.CalibrationRepository
 import com.rakaa.wear.detection.CalibrationMatcher
 import com.rakaa.wear.detection.Clock
 import com.rakaa.wear.detection.DetectionPipeline
+import com.rakaa.wear.detection.PostureClassification
 import com.rakaa.wear.detection.PrayerEvent
 import com.rakaa.wear.detection.PrayerType
 import com.rakaa.wear.detection.defaultCalibrationProfile
@@ -143,8 +146,10 @@ class SessionService : Service() {
                             CalibrationMatcher(profile),
                             prayerType,
                             inactivityTimeoutNanos = inactivityTimeoutNanos,
+                            onWindowClassified = SessionDiagnostics::logWindowClassifiedIfDebug,
                         )
                     pipeline.process(samples).collect { event ->
+                        SessionDiagnostics.logEventIfDebug(event)
                         sessionRepository.onEvent(event)
                         hapticsController.onEvent(event)
                         // DESIGN-WEAROS.md §1 priority 3 (the final backstop):
@@ -332,5 +337,40 @@ class SessionService : Service() {
         private const val BATCHED_LATENCY_US = 2_000_000
 
         private const val NANOS_PER_MINUTE = 60_000_000_000L
+    }
+}
+
+/**
+ * Debug-only diagnostic logging for the detection pipeline's raw output —
+ * added after a real, otherwise-undiagnosable field report (a false extra
+ * sajda during live use; logcat had zero classifier-level data to
+ * reconstruct what happened). Gated by [BuildConfig.DEBUG], the same
+ * established pattern `StartScreen` already uses to keep debug-only surfaces
+ * (`TraceRecorder`, `VibrationTest`) out of release, though here it's a
+ * runtime check rather than a structurally separate source set -- these are
+ * single log lines, not a whole screen/service, so the negligible
+ * release-binary cost of the unreached call site isn't worth a second
+ * source-set split. A top-level object, not [SessionService] member
+ * functions, purely to stay under detekt's `TooManyFunctions` threshold for
+ * that already-large class.
+ */
+private object SessionDiagnostics {
+    private const val LOG_TAG = "RakaaDetection"
+
+    fun logWindowClassifiedIfDebug(
+        windowStartNanos: Long,
+        classification: PostureClassification,
+    ) {
+        if (!BuildConfig.DEBUG) return
+        Log.d(
+            LOG_TAG,
+            "window=${windowStartNanos}ns posture=${classification.posture} " +
+                "confidence=${"%.3f".format(classification.confidence)}",
+        )
+    }
+
+    fun logEventIfDebug(event: PrayerEvent) {
+        if (!BuildConfig.DEBUG) return
+        Log.d(LOG_TAG, "event=$event")
     }
 }

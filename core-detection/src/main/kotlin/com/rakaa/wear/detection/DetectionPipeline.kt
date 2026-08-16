@@ -27,13 +27,24 @@ import kotlinx.coroutines.flow.flow
  * constructor parameter, not baked in, so `SessionService` (m5-03) can pass a
  * user-configured value straight through without this class needing to know
  * anything about where that value came from.
+ *
+ * [onWindowClassified] is an optional diagnostic hook, invoked once per
+ * processed window with its own timestamp and the classifier's raw output —
+ * a no-op by default, so every existing caller (golden-trace tests included)
+ * is unaffected. Added after a real, otherwise-undiagnosable field report
+ * (a false extra sajda during live use, with zero way to reconstruct what
+ * the classifier actually saw at the time): `SessionService` is the intended
+ * consumer, logging this in debug builds only.
  */
+typealias WindowClassifiedListener = (windowStartNanos: Long, classification: PostureClassification) -> Unit
+
 class DetectionPipeline(
     private val classifier: PostureClassifier,
     private val prayerType: PrayerType,
     private val gravityEstimator: GravityEstimator = GravityEstimator(),
     private val windowFeatureExtractor: WindowFeatureExtractor = WindowFeatureExtractor(),
     private val inactivityTimeoutNanos: Long = PrayerStateMachine.DEFAULT_INACTIVITY_TIMEOUT_NANOS,
+    private val onWindowClassified: WindowClassifiedListener = { _, _ -> },
 ) {
     fun process(samples: Flow<AccelSample>): Flow<PrayerEvent> =
         flow {
@@ -55,8 +66,9 @@ class DetectionPipeline(
                         prayerType = prayerType,
                         inactivityTimeoutNanos = inactivityTimeoutNanos,
                     ).also { stateMachine = it }
-                val posture = classifier.classify(window).posture
-                machine.onPostureClassified(posture).forEach { event -> emit(event) }
+                val classification = classifier.classify(window)
+                onWindowClassified(window.windowStartNanos, classification)
+                machine.onPostureClassified(classification.posture).forEach { event -> emit(event) }
             }
         }
 }

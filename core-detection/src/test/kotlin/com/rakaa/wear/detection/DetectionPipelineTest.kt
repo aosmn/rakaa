@@ -82,6 +82,29 @@ class DetectionPipelineTest {
             assertEquals(listOf(PrayerEvent.InactivityTimeout), events)
         }
 
+    @Test
+    fun `onWindowClassified is invoked once per window with the classifier's real output`() =
+        runTest {
+            // Just past one window boundary (0.5s) -- guarantees exactly one window
+            // is emitted, keeping the assertion below unambiguous.
+            val heldSajda = constantSamples(x = 0.8f, y = -0.4f, z = 0.4f, startMs = 0, endMs = 520)
+            val seen = mutableListOf<Pair<Long, PostureClassification>>()
+            val pipeline =
+                DetectionPipeline(
+                    CalibrationMatcher(profile),
+                    PrayerType.OPEN,
+                    onWindowClassified = { windowStartNanos, classification ->
+                        seen += windowStartNanos to classification
+                    },
+                )
+
+            pipeline.process(heldSajda.asFlow()).toList()
+
+            assertEquals(1, seen.size)
+            assertEquals(0L, seen.single().first)
+            assertEquals(Posture.SUJOOD, seen.single().second.posture)
+        }
+
     /**
      * One sample every 20ms (50Hz, matching real sensor cadence) from
      * [startMs] to [endMs], all at the same orientation.
