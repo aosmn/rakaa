@@ -98,12 +98,21 @@ class HapticsController(
     }
 
     /**
-     * `PLAN.md` §3: "Falls back to timing-only patterns when `hasAmplitudeControl()`
-     * is false -- texture difference then comes from pulse length (40 ms vs
-     * 120 ms)." Amplitude values are still sent either way (harmless — a
-     * device without amplitude control just ignores them); only the rakaa
-     * tap's own duration lengthens to keep it clearly distinguishable from
-     * the fixed 40 ms sajda tick without an amplitude cue to help.
+     * `PLAN.md` §3: falls back to timing-only patterns when `hasAmplitudeControl()`
+     * is false -- texture difference then comes from pulse length alone.
+     * Amplitude values are still sent either way (harmless — a device
+     * without amplitude control just ignores them); only the rakaa tap's own
+     * duration lengthens to keep it clearly distinguishable from the fixed
+     * 40 ms sajda tick without an amplitude cue to help.
+     *
+     * [RAKAA_TAP_DURATION_MILLIS] was doubled from an original 80 ms (and
+     * [RAKAA_TAP_DURATION_NO_AMPLITUDE_MILLIS] from 120 ms) after real
+     * on-device feedback: the faint/short-vs-firm/long texture contrast
+     * against the sajda tick was perceptible, but rakaa 1's single tap
+     * specifically (same *count* as a sajda tick, only duration/amplitude
+     * differ) still read as too close to it. Not a re-derivation from any
+     * measurement — the same undocumented-exact-value posture this
+     * codebase already takes for [RISE_DELAY_MILLIS] and similar constants.
      */
     private fun rakaaTapDurationMillis(): Long =
         if (vibratorAccess.hasAmplitudeControl) RAKAA_TAP_DURATION_MILLIS else RAKAA_TAP_DURATION_NO_AMPLITUDE_MILLIS
@@ -114,8 +123,8 @@ class HapticsController(
         const val SAJDA_TICK_DURATION_MILLIS = 40L
         const val SAJDA_TICK_AMPLITUDE = 60
 
-        const val RAKAA_TAP_DURATION_MILLIS = 80L
-        const val RAKAA_TAP_DURATION_NO_AMPLITUDE_MILLIS = 120L
+        const val RAKAA_TAP_DURATION_MILLIS = 160L
+        const val RAKAA_TAP_DURATION_NO_AMPLITUDE_MILLIS = 200L
         const val RAKAA_TAP_GAP_MILLIS = 350L
         const val RAKAA_TAP_AMPLITUDE = 220
 

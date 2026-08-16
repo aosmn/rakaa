@@ -68,8 +68,8 @@ class HapticsControllerTest {
             advanceUntilIdle()
 
             val call = vibrator.calls.single()
-            // 2 taps, 80ms each (amplitude control available), separated by one 350ms silent gap.
-            assertEquals(listOf(80L, 350L, 80L), call.timingsMillis)
+            // 2 taps, 160ms each (amplitude control available), separated by one 350ms silent gap.
+            assertEquals(listOf(160L, 350L, 160L), call.timingsMillis)
             assertEquals(listOf(220, 0, 220), call.amplitudes)
         }
 
@@ -83,7 +83,7 @@ class HapticsControllerTest {
             controller.onEvent(PrayerEvent.RakaaCompleted(rakaaCount = 1))
             advanceUntilIdle()
 
-            assertEquals(listOf(120L), vibrator.calls.single().timingsMillis)
+            assertEquals(listOf(200L), vibrator.calls.single().timingsMillis)
         }
 
     @Test
@@ -135,7 +135,7 @@ class HapticsControllerTest {
             controller.onEvent(PrayerEvent.RakaaCompleted(rakaaCount = 3))
             advanceUntilIdle()
 
-            assertEquals(listOf(80L), vibrator.calls.single().timingsMillis)
+            assertEquals(listOf(160L), vibrator.calls.single().timingsMillis)
         }
 
     @Test
