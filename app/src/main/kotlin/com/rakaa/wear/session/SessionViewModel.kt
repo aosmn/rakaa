@@ -5,16 +5,18 @@ import android.content.Intent
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import com.rakaa.wear.detection.Clock
 import com.rakaa.wear.detection.PrayerType
 import com.rakaa.wear.navigation.ARG_PRAYER_TYPE
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 import kotlin.math.max
 
-/** The final numbers Summary shows — captured once, at [SessionViewModel.endSession]. */
+/** The final numbers Summary shows — captured from the last known [SessionState.Running] once a session ends. */
 data class SessionSummary(
     val rakaaCount: Int,
     val sajdaCount: Int,
@@ -27,6 +29,15 @@ data class SessionSummary(
  * `collectJob == null` idempotency guard rather than re-checking
  * [SessionRepository.state] here, so a ViewModel recreation (config change)
  * can't double-start a session.
+ *
+ * Since m4-02 removed the last on-screen way to end a session by touch, and
+ * m4-04's `SessionEndDetector` now stops [SessionService] itself (walk-away,
+ * hardware button, or inactivity timeout) rather than this ViewModel doing
+ * it, sessions only ever end server-side now. [lastKnownRunning] tracks the
+ * running state continuously so [buildEndedSummary] has real numbers to
+ * report once [state] has already flipped to [SessionState.NotRunning] and
+ * [SessionRepository]'s own values are gone — `SessionScreen`'s job is
+ * watching for exactly that transition and calling this at the right moment.
  */
 @HiltViewModel
 class SessionViewModel
@@ -39,6 +50,8 @@ class SessionViewModel
     ) : ViewModel() {
         val state: StateFlow<SessionState> = sessionRepository.state
 
+        private var lastKnownRunning: SessionState.Running? = null
+
         init {
             val prayerType =
                 savedStateHandle
@@ -49,28 +62,28 @@ class SessionViewModel
                 Intent(context, SessionService::class.java)
                     .putExtra(SessionService.EXTRA_PRAYER_TYPE, prayerType.name)
             ContextCompat.startForegroundService(context, intent)
+
+            viewModelScope.launch {
+                state.collect { current ->
+                    if (current is SessionState.Running) lastKnownRunning = current
+                }
+            }
         }
 
         /**
-         * Captures the final counts *before* stopping the service — [SessionService.onDestroy]
-         * resets [SessionRepository] back to [SessionState.NotRunning], so those numbers must be
-         * read here, not re-derived from the repository afterward.
+         * Zeroed if no session was ever seen running in this ViewModel's
+         * lifetime -- not expected in practice, just safe.
          */
-        fun endSession(): SessionSummary {
-            val summary =
-                when (val current = state.value) {
-                    is SessionState.Running -> {
-                        val durationNanos = clock.nowNanos() - current.startedAtElapsedRealtimeNanos
-                        SessionSummary(
-                            rakaaCount = current.rakaaCount,
-                            sajdaCount = current.sajdaCount,
-                            durationSeconds = max(0L, durationNanos / NANOS_PER_SECOND),
-                        )
-                    }
-                    SessionState.NotRunning -> SessionSummary(rakaaCount = 0, sajdaCount = 0, durationSeconds = 0L)
-                }
-            context.stopService(Intent(context, SessionService::class.java))
-            return summary
+        fun buildEndedSummary(): SessionSummary {
+            val running =
+                lastKnownRunning
+                    ?: return SessionSummary(rakaaCount = 0, sajdaCount = 0, durationSeconds = 0L)
+            val durationNanos = clock.nowNanos() - running.startedAtElapsedRealtimeNanos
+            return SessionSummary(
+                rakaaCount = running.rakaaCount,
+                sajdaCount = running.sajdaCount,
+                durationSeconds = max(0L, durationNanos / NANOS_PER_SECOND),
+            )
         }
 
         private companion object {

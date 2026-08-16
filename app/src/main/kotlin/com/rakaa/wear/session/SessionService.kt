@@ -18,7 +18,9 @@ import androidx.wear.ongoing.OngoingActivity
 import com.rakaa.wear.MainActivity
 import com.rakaa.wear.R
 import com.rakaa.wear.detection.CalibrationMatcher
+import com.rakaa.wear.detection.Clock
 import com.rakaa.wear.detection.DetectionPipeline
+import com.rakaa.wear.detection.PrayerEvent
 import com.rakaa.wear.detection.PrayerType
 import com.rakaa.wear.detection.defaultCalibrationProfile
 import com.rakaa.wear.dnd.DndController
@@ -34,19 +36,19 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 
 /**
  * Foreground service owning a live prayer session: wires [SensorPipeline] into
  * the real [DetectionPipeline] and forwards emitted events to [SessionRepository]
  * (`PLAN.md` §3), saves/sets/restores Do Not Disturb via [DndController] (m3-02),
- * and drives [HapticsController] (m4-05). Started via intent from tile/UI (the
- * tile itself is m5-05; the intent contract here is deliberately minimal — just
- * enough for m3-03 to build the real Start screen against).
- *
- * Deliberately thin otherwise: the step-detector/button/timeout session-end
- * triggers (m4-04) are a separate story layered onto this same service later,
- * not built here.
+ * drives [HapticsController] (m4-05), and ends the session itself via
+ * [SessionEndDetector] (m4-04: walking, hardware button, or
+ * [PrayerEvent.InactivityTimeout] — whichever fires first). Started via intent
+ * from tile/UI (the tile itself is m5-05; the intent contract here is
+ * deliberately minimal — just enough for m3-03 to build the real Start screen
+ * against).
  */
 @AndroidEntryPoint
 class SessionService : Service() {
@@ -62,9 +64,21 @@ class SessionService : Service() {
     @Inject
     lateinit var vibratorAccess: VibratorAccess
 
+    @Inject
+    lateinit var sessionButtonSignal: SessionButtonSignal
+
+    @Inject
+    lateinit var clock: Clock
+
     private val scope = CoroutineScope(SupervisorJob())
     private var collectJob: Job? = null
     private var wakeLock: PowerManager.WakeLock? = null
+
+    /**
+     * Guards against more than one trigger (e.g. walking and a button press
+     * near-simultaneously) racing to stop the service.
+     */
+    private val ended = AtomicBoolean(false)
 
     override fun onCreate() {
         super.onCreate()
@@ -88,13 +102,41 @@ class SessionService : Service() {
             // exists to let a user actually change them -- same interim-scaffolding
             // pattern defaultCalibrationProfile already established for m5-01.
             val hapticsController = HapticsController(vibratorAccess, defaultHapticsSettings, prayerType, scope)
+
+            // m4-04: any of walking, the button, or the inactivity timeout ends the
+            // session -- idempotent via `ended`, since more than one could fire
+            // near-simultaneously. A local lambda, not a class member, deliberately:
+            // keeps this out of SessionService's own function count (detekt's
+            // TooManyFunctions), and it's only ever needed inside this method.
+            val onSessionEnd = { if (ended.compareAndSet(false, true)) stopSelf() }
+
             collectJob =
                 scope.launch {
                     pipeline.process(samples).collect { event ->
                         sessionRepository.onEvent(event)
                         hapticsController.onEvent(event)
+                        // DESIGN-WEAROS.md §1 priority 3 (the final backstop):
+                        // PrayerStateMachine already emits this after N minutes with
+                        // no sajda -- reacting to it here is the entire wiring needed,
+                        // no separate timer of this service's own.
+                        if (event is PrayerEvent.InactivityTimeout) onSessionEnd()
                     }
                 }
+
+            // Priority 1: walking away. A fresh SessionEndDetector per session,
+            // mirroring DetectionPipeline/HapticsController's own per-session construction.
+            val sessionEndDetector = SessionEndDetector(clock)
+            scope.launch {
+                sensorPipeline.stepEvents().collect {
+                    if (sessionEndDetector.onStepDetected()) onSessionEnd()
+                }
+            }
+
+            // Priority 2: hardware stem button, relayed from MainActivity
+            // (SessionButtonSignal) since key events arrive there, not here.
+            scope.launch {
+                sessionButtonSignal.presses.collect { onSessionEnd() }
+            }
         }
         return START_STICKY
     }

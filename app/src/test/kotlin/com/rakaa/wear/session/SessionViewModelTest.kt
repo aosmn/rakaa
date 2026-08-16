@@ -61,7 +61,7 @@ class SessionViewModelTest {
     }
 
     @Test
-    fun `endSession captures the running session's final counts and elapsed duration, then stops the service`() {
+    fun `buildEndedSummary captures the last known running counts and duration once the session ends server-side`() {
         clock.advanceTo(0L)
         val viewModel = viewModel()
         sessionRepository.startSession(PrayerType.DHUHR)
@@ -69,21 +69,23 @@ class SessionViewModelTest {
         sessionRepository.onEvent(PrayerEvent.SajdaDetected(ordinalInRakaa = 2))
         sessionRepository.onEvent(PrayerEvent.RakaaCompleted(rakaaCount = 1))
         clock.advanceTo(90_000_000_000L) // 90s later
+        // m4-04: the session now only ever ends server-side (SessionEndDetector
+        // stops SessionService itself) -- simulated here the same way onDestroy()
+        // itself resets state, not by calling anything on the ViewModel.
+        sessionRepository.endSession()
 
-        val summary = viewModel.endSession()
+        val summary = viewModel.buildEndedSummary()
 
         assertEquals(1, summary.rakaaCount)
         assertEquals(2, summary.sajdaCount)
         assertEquals(90L, summary.durationSeconds)
-        val stoppedIntent = shadowOf(context as android.app.Application).nextStoppedService
-        assertEquals(SessionService::class.java.name, stoppedIntent.component?.className)
     }
 
     @Test
-    fun `endSession returns a zeroed summary when no session is running`() {
+    fun `buildEndedSummary returns a zeroed summary when no session was ever seen running`() {
         val viewModel = viewModel()
 
-        val summary = viewModel.endSession()
+        val summary = viewModel.buildEndedSummary()
 
         assertEquals(0, summary.rakaaCount)
         assertEquals(0, summary.sajdaCount)

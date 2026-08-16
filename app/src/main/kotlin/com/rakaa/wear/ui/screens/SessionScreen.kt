@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -27,11 +28,16 @@ import com.rakaa.wear.session.SessionViewModel
  * hardware button interacts." [consumeAllTouches] (m4-02) swallows every
  * pointer event landing anywhere on this screen, in both ambient and
  * interactive mode — sleeve/mat/sujood contact must never trigger anything.
- * There is, deliberately, no more on-screen way to end a session as of this
- * story: the old "End session" chip is gone (it could never be reached once
- * touch is consumed anyway), and [SessionViewModel.endSession] is unused here
- * until `m4-04`'s `SessionEndDetector` (walk-away/button/timeout) calls it
- * instead — the next story, not a gap left open-ended.
+ *
+ * A session now only ever ends server-side (m4-04's `SessionEndDetector`:
+ * walk-away, hardware button, or inactivity timeout, all of which stop
+ * `SessionService` itself) — there is no on-screen way to end one anymore,
+ * per `DESIGN-WEAROS.md`'s "only the hardware button interacts." The
+ * `LaunchedEffect` below watches [SessionViewModel.state] for the
+ * `Running` → `NotRunning` transition and, once seen, calls [onSessionEnded]
+ * with [SessionViewModel.buildEndedSummary]'s captured numbers — the actual
+ * navigation-to-Summary trigger, now driven by that transition instead of a
+ * touch handler.
  *
  * Swipe-to-dismiss is blocked at the `NavHost` level instead of here (see
  * `RakaaNavHost`'s `userSwipeEnabled`), since that gesture is owned by
@@ -51,7 +57,7 @@ import com.rakaa.wear.session.SessionViewModel
  */
 @Composable
 fun SessionScreen(
-    @Suppress("UNUSED_PARAMETER") onSessionEnded: (rakaaCount: Int, sajdaCount: Int, durationSeconds: Long) -> Unit,
+    onSessionEnded: (rakaaCount: Int, sajdaCount: Int, durationSeconds: Long) -> Unit,
     viewModel: SessionViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -63,6 +69,26 @@ fun SessionScreen(
         // live StateFlow collection, not a value captured at ambient-entry), so
         // whatever count is current gets drawn whenever the system grants this
         // tick a chance to redraw.
+    }
+
+    LaunchedEffect(Unit) {
+        // A second, independent collector on the same StateFlow (fine -- it's
+        // hot/shared) purely for this one-shot side effect, separate from the
+        // `collectAsStateWithLifecycle` collection above that drives rendering.
+        var wasRunning = false
+        viewModel.state.collect { current ->
+            when (current) {
+                is SessionState.Running -> wasRunning = true
+                // Ignore the very first NotRunning at composition (before any
+                // Running was ever observed) -- that's "not started yet", not
+                // "just ended".
+                SessionState.NotRunning ->
+                    if (wasRunning) {
+                        val summary = viewModel.buildEndedSummary()
+                        onSessionEnded(summary.rakaaCount, summary.sajdaCount, summary.durationSeconds)
+                    }
+            }
+        }
     }
 
     Box(modifier = Modifier.fillMaxSize().consumeAllTouches()) {
