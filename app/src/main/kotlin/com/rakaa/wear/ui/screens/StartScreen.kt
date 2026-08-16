@@ -9,6 +9,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -19,6 +20,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
@@ -76,6 +78,19 @@ private const val KEY_AOD_NOTICE_SHOWN = "aod_notice_shown"
 
 /** Narrower than the old full-width chips, and the same for every one of them, deliberately. */
 private val ChipWidth = 140.dp
+
+/** Vertical gap between chips, both in the main list and stacked inside a dialog. */
+private val ChipSpacing = 8.dp
+
+/**
+ * `Chip`'s label slot is a `RowScope`, which left-aligns a bare [Text] by
+ * default (it doesn't stretch to fill the chip on its own) -- `fillMaxWidth`
+ * plus [TextAlign.Center] is what actually centers it within the chip.
+ */
+@Composable
+private fun ChipLabel(text: String) {
+    Text(text = text, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
+}
 
 /**
  * Black fill, gold outline/text — [MaterialTheme.colors.primary] is
@@ -178,12 +193,15 @@ fun StartScreen(
         },
     )
 
-    ScalingLazyColumn(modifier = Modifier.fillMaxSize()) {
+    ScalingLazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        verticalArrangement = Arrangement.spacedBy(ChipSpacing),
+    ) {
         item { Text(text = "Rakaa") }
         items(selectablePrayers) { prayerType ->
             Chip(
                 onClick = { requestSessionStart(prayerType) },
-                label = { Text(text = prayerType.displayName()) },
+                label = { ChipLabel(prayerType.displayName()) },
                 colors = goldOutlineChipColors(),
                 border = goldOutlineChipBorder(),
                 modifier = Modifier.width(ChipWidth),
@@ -192,7 +210,7 @@ fun StartScreen(
         items(navigableFromStart) { destination ->
             Chip(
                 onClick = { onNavigate(destination) },
-                label = { Text(text = destination.name) },
+                label = { ChipLabel(destination.name) },
                 colors = goldOutlineChipColors(),
                 border = goldOutlineChipBorder(),
                 modifier = Modifier.width(ChipWidth),
@@ -211,20 +229,20 @@ private fun SessionPermissionsRationaleDialog(
     Dialog(showDialog = showDialog, onDismissRequest = onSkip) {
         Column(
             modifier = Modifier.fillMaxSize(),
-            verticalArrangement = Arrangement.Center,
+            verticalArrangement = Arrangement.spacedBy(ChipSpacing, Alignment.CenterVertically),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text(text = "Activity and notification permissions help your session run reliably and stay visible.")
             Chip(
                 onClick = onGrant,
-                label = { Text(text = "Grant") },
+                label = { ChipLabel("Grant") },
                 colors = goldOutlineChipColors(),
                 border = goldOutlineChipBorder(),
                 modifier = Modifier.width(ChipWidth),
             )
             Chip(
                 onClick = onSkip,
-                label = { Text(text = "Not now") },
+                label = { ChipLabel("Not now") },
                 colors = goldOutlineChipColors(),
                 border = goldOutlineChipBorder(),
                 modifier = Modifier.width(ChipWidth),
@@ -246,7 +264,7 @@ private fun AodNoticeDialog(
     Dialog(showDialog = showDialog, onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier.fillMaxSize(),
-            verticalArrangement = Arrangement.Center,
+            verticalArrangement = Arrangement.spacedBy(ChipSpacing, Alignment.CenterVertically),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text(
@@ -256,7 +274,7 @@ private fun AodNoticeDialog(
             )
             Chip(
                 onClick = onDismiss,
-                label = { Text(text = "Got it") },
+                label = { ChipLabel("Got it") },
                 colors = goldOutlineChipColors(),
                 border = goldOutlineChipBorder(),
                 modifier = Modifier.width(ChipWidth),
