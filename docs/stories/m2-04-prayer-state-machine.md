@@ -97,6 +97,56 @@ single-person/single-wrist/single-strap risk `m2-03` already disclosed.
 `m2-05` remains blocked on deciding how to address this — see its own
 story notes.
 
+## Addendum (2026-08-16): real live-counting bug — sustained-hold flicker tolerance
+
+**Finding**: a real on-device session (post-`m4-04`, the app's first genuine end-to-end
+live counting test — everything before this was ambient/touch/button/haptics polish, not
+counting accuracy itself) confirmed only **1 sajda out of ~293 classified windows over
+~146 seconds**. Root-caused with real captured data, not assumed: added temporary
+diagnostic logging to `SessionService` (raw sample arrival, every window's classification,
+every emitted `PrayerEvent`) and pulled logcat during a live test. Sensor delivery and
+`CalibrationMatcher` classification were both working correctly — `SUJOOD`/`RUKU_LIKE`
+showed up repeatedly at 0.85-0.99 confidence throughout. But almost every genuine hold was
+broken by a single `OTHER`-classified window landing right before the 0.8s sustained
+threshold, resetting the accumulated hold time to zero — this state machine's sustained-hold
+rule had (and the jalsa-gap rule already correctly does *not* have) zero tolerance for a
+single-window classification flicker mid-hold.
+
+**Not the same idea as the debounce already tried and rejected above, despite the surface
+similarity**: that earlier prototype treated *any* non-`SUJOOD` window uniformly (`OTHER` or
+`RUKU_LIKE`) and swept N-consecutive-window thresholds trying to fix the opposite problem
+(over-counting from jalsa flickering *as* `SUJOOD`, later fixed correctly on the classifier
+side via `m2-03`'s jalsa negative example) — it failed because loosening enough to stop one
+trace's over-count started under-counting genuinely distinct sajdas elsewhere. This fix is
+narrower on purpose: only `OTHER` (ambiguous — "no confident posture") gets ~700ms of
+tolerance since the last real `SUJOOD` sample before a run is considered over; `RUKU_LIKE`
+(a decisive, positive alternate-posture signal, confirmed reliably clean in the original
+investigation above) still resets a run immediately, exactly as before. Confirmation itself
+still strictly requires an actual `SUJOOD`-classified window — an `OTHER` window inside a
+tolerated gap can keep a run alive, but can't itself confirm one; an earlier version of this
+fix *did* let a tolerated `OTHER` window confirm, and while it fixed the live bug, it shifted
+which exact window a confirmation lands on and reintroduced regressions on two golden traces
+(see below) — reverted to this more conservative version once found.
+
+**A genuine side-benefit, not a coincidence**: this fix also *removes* a real quirk two
+golden traces used to carry — a spurious jalsa-gap auto-confirm (a single `OTHER` window
+hard-resetting a real sajda, then a brief flicker back to `SUJOOD` auto-confirming as a new
+pair within the jalsa gap) that shifted every later sajda ordinal by one and, on the Asr #2
+trace, surfaced as a "known-benign trailing extra sajda" after `PrayerCompleted`. With this
+fix, both the Dhuhr and Asr #2 traces now pair their real 8 sajdas cleanly on the first try
+— golden files updated to the corrected sequence (`GoldenTraceTest`'s own doc comments have
+the full root-cause writeup), not just re-tuned to keep the old artifact passing.
+
+**Verification**: 3 new `PrayerStateMachineTest` cases (the exact real captured live cadence
+that used to confirm nothing; a genuine 2-window `OTHER` gap that correctly still ends a run;
+confirmation still requiring a real `SUJOOD` window even mid-tolerated-gap) plus the full
+existing suite, `GoldenTraceTest`'s complete 6-trace set (all pass, 0 false rakaat), and
+`CalibrationMatcherRealTraceTest`'s full-pipeline proof — all green. **On-device
+confirmation with a realistic prayer-paced session is still outstanding** — the fix was
+validated against a quick/brief-motion live test (correctly bridging the one hold that was
+long enough to matter) and against all offline golden data, but a full, deliberately-held
+real session hasn't been re-tested yet; flagged here rather than assumed.
+
 ## Technical notes
 Reference: `PLAN.md` §3 `PrayerStateMachine`, §5 testing strategy row "State machine timing". This is the single most safety-critical component in the app — a wrong count directly contradicts the product's purpose.
 

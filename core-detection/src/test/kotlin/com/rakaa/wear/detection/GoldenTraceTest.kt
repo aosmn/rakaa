@@ -37,13 +37,23 @@ class GoldenTraceTest {
         }
 
     /**
-     * This trace's golden file includes one known-benign trailing extra sajda
-     * (an unpaired `SAJDA,1` after the prayer's `PRAYER_COMPLETE`) — see
-     * `m2-03`'s addendum for why it's expected and benign, not a bug being
-     * quietly tolerated here.
+     * Until the `PrayerStateMachine` flicker-tolerance fix (real live-counting
+     * bug, see that class's own doc comment and `m4-04`'s addendum trail), this
+     * trace's golden file carried one known-benign trailing extra sajda (an
+     * unpaired `SAJDA,1` after `PRAYER_COMPLETE`) — root-caused with the real
+     * `DetectionPipeline` construction order while investigating: a single
+     * `OTHER`-classified window mid-hold around 165.5–169.5s was hard-resetting
+     * rakaa 4's real first sajda, and the *next* brief `SUJOOD` blip within the
+     * jalsa gap was auto-confirming as a spurious extra, shifting every
+     * subsequent ordinal by one until the trace's real final sajda landed as an
+     * orphaned trailing "ordinal 1" instead of pairing normally. The fix
+     * bridges that exact kind of single-window flicker instead of losing the
+     * accumulated hold, so this trace's real 8-sajda/4-rakaa structure now
+     * pairs correctly the first time — golden file updated to the clean
+     * sequence, not just re-tuned to keep the old quirk passing.
      */
     @Test
-    fun `Asr trace 2 (20260815_173044_860) matches its golden event sequence incl its known trailing extra sajda`() =
+    fun `Asr trace 2 (20260815_173044_860) matches its golden event sequence`() =
         runTest {
             assertMatchesGoldenEvents("20260815_173044_860")
         }

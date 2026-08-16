@@ -81,12 +81,16 @@ class CalibrationMatcherRealTraceTest {
             assertEquals(4, asr1Events.count { it is PrayerEvent.RakaaCompleted })
             assertEquals(8, asr1Events.count { it is PrayerEvent.SajdaDetected })
 
-            // Asr #2 has one known-benign trailing extra sajda ~5.5s after the prayer's
-            // real 8-sajda/4-rakaa structure completes -- an unpaired sahw/tilawah-style
-            // extra, exactly what PrayerStateMachine is designed to tolerate (m2-04's AC),
-            // not a new failure mode. Asserted explicitly rather than hidden.
+            // Asr #2 used to carry one trailing extra sajda here (9, not 8) -- a spurious
+            // jalsa-gap auto-confirm around 165.5-169.5s (a single OTHER-classified window
+            // mid-hold hard-reset rakaa 4's real first sajda; the brief SUJOOD blip right
+            // after it then auto-confirmed within the jalsa gap, shifting every later
+            // ordinal by one). PrayerStateMachine's flicker-tolerance fix bridges that
+            // exact kind of single-window flicker instead of losing the hold, so this
+            // trace's real 8-sajda/4-rakaa structure now pairs correctly the first time --
+            // see GoldenTraceTest's matching addendum for the full root-cause writeup.
             val asr2Events = runFullPipeline("20260815_173044_860_accel.csv", PrayerType.ASR, profile)
             assertEquals(4, asr2Events.count { it is PrayerEvent.RakaaCompleted })
-            assertEquals(9, asr2Events.count { it is PrayerEvent.SajdaDetected })
+            assertEquals(8, asr2Events.count { it is PrayerEvent.SajdaDetected })
         }
 }

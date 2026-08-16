@@ -211,6 +211,69 @@ class PrayerStateMachineTest {
         assertTrue(events.isEmpty())
     }
 
+    /**
+     * The real live-counting bug: a real on-device capture during an actual test session
+     * showed 293 classified windows but only 1 confirmed sajda in ~146s -- almost every
+     * genuine sujood hold was broken by a single `OTHER`-classified window landing right
+     * before the sustained threshold, resetting the accumulated hold time to zero. This
+     * exact pattern (two real `SUJOOD` windows, a single `OTHER` flicker, then `SUJOOD`
+     * again -- the real captured cadence, ~0.5s apart) previously confirmed nothing at
+     * all; it must now confirm exactly once.
+     */
+    @Test
+    fun `a single OTHER-classified window mid-hold is tolerated -- the real captured live-counting bug`() {
+        val clock = FakeClock()
+        val sm = PrayerStateMachine(clock, PrayerType.OPEN)
+
+        val events = mutableListOf<PrayerEvent>()
+        clock.advanceSeconds(0.5)
+        events += sm.onPostureClassified(Posture.SUJOOD) // t=0.5s, run starts, elapsed 0s
+        clock.advanceSeconds(0.5)
+        events += sm.onPostureClassified(Posture.SUJOOD) // t=1.0s, elapsed 0.5s, below threshold
+        clock.advanceSeconds(0.5)
+        events += sm.onPostureClassified(Posture.OTHER) // t=1.5s, single-window flicker -- tolerated, not a reset
+        clock.advanceSeconds(0.5)
+        events += sm.onPostureClassified(Posture.SUJOOD) // t=2.0s, elapsed since t=0.5s run start: 1.5s, confirms
+
+        assertEquals(listOf(PrayerEvent.SajdaDetected(ordinalInRakaa = 1)), events)
+    }
+
+    @Test
+    fun `two consecutive OTHER-classified windows exceed the flicker tolerance and genuinely end the run`() {
+        val clock = FakeClock()
+        val sm = PrayerStateMachine(clock, PrayerType.OPEN)
+
+        val events = mutableListOf<PrayerEvent>()
+        clock.advanceSeconds(0.5)
+        events += sm.onPostureClassified(Posture.SUJOOD) // t=0.5s, run starts
+        clock.advanceSeconds(0.5)
+        events += sm.onPostureClassified(Posture.OTHER) // t=1.0s, gap since last real sample = 0.5s, tolerated
+        clock.advanceSeconds(0.5)
+        events += sm.onPostureClassified(Posture.OTHER) // t=1.5s, gap = 1.0s >= 0.7s tolerance -- run genuinely ends
+        clock.advanceSeconds(0.5)
+        events += sm.onPostureClassified(Posture.SUJOOD) // t=2.0s, a fresh run, elapsed 0s -- does not confirm
+
+        assertTrue("the old (pre-gap) hold time must not carry over past a real stand-up", events.isEmpty())
+    }
+
+    @Test
+    fun `confirmation still strictly requires a SUJOOD-classified window, even while a tolerated OTHER gap is open`() {
+        val clock = FakeClock()
+        val sm = PrayerStateMachine(clock, PrayerType.OPEN)
+
+        val events = mutableListOf<PrayerEvent>()
+        clock.advanceSeconds(0.5)
+        events += sm.onPostureClassified(Posture.SUJOOD) // t=0.5s, run starts
+        clock.advanceSeconds(0.5)
+        events += sm.onPostureClassified(Posture.SUJOOD) // t=1.0s, elapsed 0.5s
+        clock.advanceSeconds(0.5)
+        // t=1.5s, elapsed since run start = 1.0s (past the 0.8s threshold), but this window
+        // is OTHER, not SUJOOD -- must not confirm from here, tolerated or not.
+        events += sm.onPostureClassified(Posture.OTHER)
+
+        assertTrue(events.isEmpty())
+    }
+
     /** Two full rakaat, well clear of every timing threshold, ending exactly at Fajr's expected count. */
     private fun runFullFajrPrayer(
         sm: PrayerStateMachine,
