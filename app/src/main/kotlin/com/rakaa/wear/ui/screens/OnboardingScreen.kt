@@ -68,10 +68,16 @@ private fun CalibrationWizardUiState.detail(): String =
     when {
         stage == CalibrationStage.SAVING -> "Just a moment..."
         stage == CalibrationStage.DONE -> "Detection is now tuned to you."
-        phase == CapturePhase.Capturing -> "Hold the position..."
+        // Tap Start *first* -- captureCalibrationSample (core-detection) deliberately
+        // drops the first ~2s of windows after a capture begins specifically to give
+        // time to get into position, then captures the following ~2s. The instruction
+        // order below has to match that real mechanism: tapping Start is what starts
+        // the ~2s countdown to get into position, not something done after already
+        // being down in sujood/ruku, which isn't physically reachable.
+        phase == CapturePhase.Capturing -> "Get into position now, then hold..."
         phase == CapturePhase.TooNoisy -> "Too much movement detected. Try snugging your strap, then retry."
-        stage == CalibrationStage.RUKU -> "Get into ruku, then tap Start."
-        else -> "Get into sujood, then tap Start."
+        stage == CalibrationStage.RUKU -> "Tap Start, then get into ruku."
+        else -> "Tap Start, then get into sujood."
     }
 
 private val SectionSpacing = 8.dp

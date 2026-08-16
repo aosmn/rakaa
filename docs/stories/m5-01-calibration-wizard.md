@@ -24,6 +24,10 @@ As a first-time user, I want to teach the app what my sujood and ruku look like 
 - **Shared chip style extracted**: `StartScreen`'s black-fill/gold-outline/centered-label chip style (built earlier this session, on request) was pulled out into a reusable `RakaaChip` composable so this new screen didn't duplicate it — `StartScreen` itself refactored to use the extracted version too, verified to produce an identical diff-equivalent screen.
 - **Not yet verified on-device**: the wizard's UI/state machine and the persistence round-trip are both fully covered by JVM tests, but nobody has actually stood in front of the watch and run through the real capture flow with a real wrist yet — flagged, not assumed.
 
+## Addendum (2026-08-16): the first real on-device attempt caught a real instruction-ordering bug
+
+`OnboardingScreen`'s prompt text read "Get into sujood, then tap Start" — backwards from how `captureCalibrationSample` (`core-detection`) actually works: tapping Start is what begins the ~2s "get into position" window before the real ~2s capture starts (see that function's own doc comment). The screen was literally asking for something not physically possible — you can't reach up and tap the watch while already down in sujood. Caught immediately on the very first real attempt. Fixed: both prompts (sujood and ruku) now read "Tap Start, then get into position", matching the real mechanism; the capturing-phase label also updated ("Get into position now, then hold...") to describe the same window honestly instead of implying the hold starts immediately.
+
 ## Technical notes
 Reference: `DESIGN-WEAROS.md` §1 "Onboarding & calibration" (design doc for the phone app — the wrist calibration flow described in `DESIGN-WEAROS.md` §1 is the direct analog), `PLAN.md` §4 M5.
 
