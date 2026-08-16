@@ -9,7 +9,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -17,13 +17,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
 import androidx.wear.compose.foundation.lazy.items
 import androidx.wear.compose.material.Chip
+import androidx.wear.compose.material.ChipBorder
+import androidx.wear.compose.material.ChipColors
 import androidx.wear.compose.material.ChipDefaults
+import androidx.wear.compose.material.MaterialTheme
 import androidx.wear.compose.material.Text
 import androidx.wear.compose.material.dialog.Dialog
 import com.rakaa.wear.BuildConfig
@@ -68,6 +73,26 @@ private val sessionPermissions =
 
 private const val PREFS_NAME = "rakaa_prefs"
 private const val KEY_AOD_NOTICE_SHOWN = "aod_notice_shown"
+
+/** Narrower than the old full-width chips, and the same for every one of them, deliberately. */
+private val ChipWidth = 140.dp
+
+/**
+ * Black fill, gold outline/text — [MaterialTheme.colors.primary] is
+ * `RakaaTheme`'s gold, itself read from the app icon's own color
+ * (`ic_launcher_foreground` in `colors.xml`), not a separate literal here.
+ * One shared pair of helpers rather than repeating `colors =`/`border =` at
+ * every one of this screen's `Chip` call sites.
+ */
+@Composable
+private fun goldOutlineChipColors(): ChipColors =
+    ChipDefaults.chipColors(backgroundColor = Color.Black, contentColor = MaterialTheme.colors.primary)
+
+@Composable
+private fun goldOutlineChipBorder(): ChipBorder =
+    ChipDefaults.outlinedChipBorder(
+        borderColor = MaterialTheme.colors.primary,
+    )
 
 /**
  * Manual prayer selection (m3-03 AC1) — a plain chip list, not a rotary crown
@@ -159,16 +184,18 @@ fun StartScreen(
             Chip(
                 onClick = { requestSessionStart(prayerType) },
                 label = { Text(text = prayerType.displayName()) },
-                colors = ChipDefaults.primaryChipColors(),
-                modifier = Modifier.fillMaxWidth(),
+                colors = goldOutlineChipColors(),
+                border = goldOutlineChipBorder(),
+                modifier = Modifier.width(ChipWidth),
             )
         }
         items(navigableFromStart) { destination ->
             Chip(
                 onClick = { onNavigate(destination) },
                 label = { Text(text = destination.name) },
-                colors = ChipDefaults.secondaryChipColors(),
-                modifier = Modifier.fillMaxWidth(),
+                colors = goldOutlineChipColors(),
+                border = goldOutlineChipBorder(),
+                modifier = Modifier.width(ChipWidth),
             )
         }
     }
@@ -191,14 +218,16 @@ private fun SessionPermissionsRationaleDialog(
             Chip(
                 onClick = onGrant,
                 label = { Text(text = "Grant") },
-                colors = ChipDefaults.primaryChipColors(),
-                modifier = Modifier.fillMaxWidth(),
+                colors = goldOutlineChipColors(),
+                border = goldOutlineChipBorder(),
+                modifier = Modifier.width(ChipWidth),
             )
             Chip(
                 onClick = onSkip,
                 label = { Text(text = "Not now") },
-                colors = ChipDefaults.secondaryChipColors(),
-                modifier = Modifier.fillMaxWidth(),
+                colors = goldOutlineChipColors(),
+                border = goldOutlineChipBorder(),
+                modifier = Modifier.width(ChipWidth),
             )
         }
     }
@@ -228,8 +257,9 @@ private fun AodNoticeDialog(
             Chip(
                 onClick = onDismiss,
                 label = { Text(text = "Got it") },
-                colors = ChipDefaults.primaryChipColors(),
-                modifier = Modifier.fillMaxWidth(),
+                colors = goldOutlineChipColors(),
+                border = goldOutlineChipBorder(),
+                modifier = Modifier.width(ChipWidth),
             )
         }
     }
