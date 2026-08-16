@@ -21,7 +21,7 @@ class SessionEndDetectorTest {
     }
 
     @Test
-    fun `the 4th consecutive step triggers`() {
+    fun `the 4th step within the window triggers`() {
         assertFalse(stepAt(0L))
         assertFalse(stepAt(300_000_000L))
         assertFalse(stepAt(600_000_000L))
@@ -29,24 +29,39 @@ class SessionEndDetectorTest {
     }
 
     @Test
-    fun `a gap longer than the step-gap threshold resets the count`() {
-        assertFalse(stepAt(0L)) // count=1
-        assertFalse(stepAt(300_000_000L)) // count=2
+    fun `a step older than the window no longer counts toward the total`() {
+        val window = SessionEndDetector.DEFAULT_WINDOW_NANOS
 
-        val afterGap = 300_000_000L + SessionEndDetector.DEFAULT_STEP_GAP_NANOS + 1
-        assertFalse(stepAt(afterGap)) // gap exceeded -- resets to count=1
-        assertFalse(stepAt(afterGap + 300_000_000L)) // count=2
-        assertFalse(stepAt(afterGap + 600_000_000L)) // count=3
-        assertTrue(stepAt(afterGap + 900_000_000L)) // count=4
+        assertFalse(stepAt(0L)) // will age out
+        assertFalse(stepAt(1_000_000_000L))
+        assertFalse(stepAt(2_000_000_000L))
+        // The first step (t=0) is now outside the window -- only 3 of the 4
+        // steps so far are still within [windowNanos] of "now".
+        assertFalse(stepAt(window + 1))
+        // A genuine 4th-within-window step is needed to actually trigger.
+        assertTrue(stepAt(window + 1_000_000_000L))
     }
 
     @Test
-    fun `a gap exactly at the threshold still counts as consecutive`() {
-        val gap = SessionEndDetector.DEFAULT_STEP_GAP_NANOS
+    fun `real on-device capture -- bursty step-detector delivery still triggers within the window`() {
+        // adb shell dumpsys sensorservice, captured during an actual walk-away
+        // on the real test device (m4-04 addendum): the Samsung Step Detector
+        // fires in bursts, not a steady cadence. Relative offsets from the
+        // first event (rounded to whole ms): 0, 94, 655, 4638, 4726, 7760.
+        // The original "consecutive steps within 2s" model reset at the ~4s
+        // burst gap and never reached 4 -- this is the regression guard that
+        // the rolling-window replacement actually fixes it.
+        assertFalse(stepAt(0L))
+        assertFalse(stepAt(94_000_000L))
+        assertFalse(stepAt(655_000_000L))
+        assertTrue(stepAt(4_638_000_000L))
+    }
 
-        assertFalse(stepAt(0L)) // count=1
-        assertFalse(stepAt(gap)) // now - last == gap, the boundary is inclusive -- count=2
-        assertFalse(stepAt(gap * 2)) // count=3
-        assertTrue(stepAt(gap * 3)) // count=4
+    @Test
+    fun `steps spread further apart than the window never accumulate toward 4`() {
+        val window = SessionEndDetector.DEFAULT_WINDOW_NANOS
+        assertFalse(stepAt(0L)) // 1 step
+        assertFalse(stepAt(window + 1)) // the first step ages out on arrival -- back down to 1 step
+        assertFalse(stepAt(window + 2)) // 2 steps (both still within the window of each other)
     }
 }

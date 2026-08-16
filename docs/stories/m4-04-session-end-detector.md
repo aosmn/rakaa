@@ -6,12 +6,20 @@
 As a worshipper, I want my session to end naturally when I walk away, without needing to touch the screen, so that ending a prayer feels as effortless as starting one.
 
 ## Acceptance criteria
-- [x] `SessionEndDetector`: `TYPE_STEP_DETECTOR` sensor registered, ≥4 consecutive steps after the last detected sajda ends the session
-- [x] Hardware stem button press (`onKeyDown`) also ends the session, as a manual override
+- [x] `SessionEndDetector`: `TYPE_STEP_DETECTOR` sensor registered, ≥4 steps within a rolling window after the last detected sajda ends the session — see addendum for why "consecutive" needed to become "within a window"
+- [ ] ~~Hardware stem button press (`onKeyDown`) also ends the session~~ — **confirmed on-device this doesn't reach the app at all on this OEM; see addendum.** Code is correct and will work on devices where the button does reach `onKeyDown`, but the intended manual override doesn't exist on the actual test device today
 - [x] `PrayerStateMachine`'s inactivity timeout (M2-04, default 5 min) is wired as the final backstop
 - [x] End priority order implemented as: walking → button → timeout (per `DESIGN-WEAROS.md` §1) — see notes for what "priority order" actually means here
 - [x] `ACTIVITY_RECOGNITION` permission requested — already true, from `m5-06`; nothing new needed for this AC
-- [ ] Verified on-device: praying, then simply standing and walking away ends the session without any touch
+- [ ] Verified on-device: walk-away fix applied based on real captured sensor data (see addendum), **not yet re-tested on the watch to confirm it actually resolves the original failure**
+
+## Addendum (2026-08-16): two real on-device findings
+
+**Walk-away didn't work on the first on-device test.** Investigated with real data, not assumed: `adb shell dumpsys sensorservice` during an actual walk-away showed the listener correctly registered and receiving real step events, but the Samsung Step Detector fires in *bursts*, not a steady per-step cadence — captured relative offsets: `0, 94ms, 655ms, 4638ms, 4726ms, 7760ms` for 6 real steps. The original "≥4 *consecutive* steps, each within 2s of the previous" model reset every time a burst gap exceeded 2s (it did, twice, at ~4s and ~3s) — count never reached 4 during a real walk.
+
+**Fix**: replaced the consecutive-with-gap model with a rolling window (`≥4` step events within the last 10s, not required to be tightly spaced) — `DEFAULT_WINDOW_NANOS`, sized with real margin above the observed ~4s burst gaps. Replayed against the exact captured sequence above as a permanent regression test (`SessionEndDetectorTest`'s "real on-device capture" case) — it now triggers correctly around the real 4th event, in the test. **Not yet re-verified on the real watch** — the fix is grounded in real captured data, not a guess, but confirming it actually resolves the original on-device failure still needs an actual walk-away test.
+
+**Hardware button doesn't reach the app on this OEM.** Investigated with logcat, not assumed: no `onKeyDown` call ever appears; instead, pressing the button produces `WindowOnBackDispatcher: onBackInvoked` → the OS treats it as a system back-gesture and sends the app to the background before our `onKeyDown` override ever gets a chance to run. This is exactly `PLAN.md` §6 risk 3's predicted failure mode ("Samsung reserves some buttons"), now confirmed rather than theoretical — not a bug in `MainActivity.onKeyDown`'s logic (which is correct and would work on a device that actually delivers the key event), but a real, device-specific limitation. `PLAN.md`'s own documented fallback (a long-press on-screen zone exempt from touch lock, bottom-edge only) is **not built** — deliberately out of this story's scope as written, flagged here rather than silently left unmentioned. Walking-away and the inactivity timeout remain fully functional as the other two (redundant, independent) end paths regardless.
 
 ## Implementation notes (2026-08-16)
 
