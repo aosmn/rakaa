@@ -53,6 +53,27 @@ isn't a golden trace — see `MANIFEST.md`'s finding. `m1-03`'s remaining
 diversity gaps (≥3 people, a working LEFT-wrist profile, a ruku-heavy
 prayer, sujood al-sahw) stay open.
 
+## Addendum (2026-08-16): extended again to 12 traces, validating the flicker-tolerance fix
+
+Same reasoning and process as the addendum above, one story down: `m2-04`'s
+`PrayerStateMachine` flicker-tolerance fix (a real live-counting bug — see
+that story's own addendum) needed real, full-prayer validation, not just
+synthetic `PrayerStateMachineTest` cases and offline replays of the
+existing 6 traces. 6 new traces recorded specifically for this (4 Fajr, 1
+Asr, 1 Dhuhr — 2 already-committed-but-unlabeled plus 4 fresh recordings,
+see `MANIFEST.md`) were run through the real fixed pipeline, hand-checked
+against known ground truth (all 6 are confirmed real, complete prayers of
+their stated rakaat count), and added as golden files + `@Test` cases
+exactly as before. 3 of the 4 Fajr traces carry the same known-benign
+trailing-extra-sajda pattern already documented for Asr trace 2 — real
+post-prayer movement 60-90s after `PRAYER_COMPLETE`, not a structural
+miscount, and included in the golden file rather than trimmed out.
+
+Golden set now: 12 traces, 100% accuracy, 0 false rakaat. Still 1 person
+(alaa), still no ruku-heavy or genuine in-prayer sahw trace — `m1-03`'s
+remaining diversity gaps are unchanged by this addendum, just fewer of
+them.
+
 ## Technical notes
 Reference: `PLAN.md` §1 A3 ("golden-trace regression testing is the primary quality gate"), §4 M2 exit criterion.
 

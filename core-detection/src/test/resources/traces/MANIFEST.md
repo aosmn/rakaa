@@ -13,19 +13,21 @@ Labels are generated offline from the accel signal + prayer structure per trace,
 | 20260815_211142_643 | alaa | RIGHT | LOOSE | MAGHRIB | 303.0s (~5.1 min) | yes |
 | 20260815_211627_002 | alaa | RIGHT | LOOSE | MAGHRIB | 223.3s (~3.7 min) | yes |
 | 20260815_212420_450 | alaa | RIGHT | LOOSE | ISHA | 363.5s (~6.1 min) | yes |
-| 20260816_060455_311 | alaa | RIGHT | SNUG | FAJR | 212.9s (~3.5 min) | no |
-| 20260816_060918_095 | alaa | RIGHT | SNUG | FAJR | 237.4s (~4.0 min) | no |
-| 20260816_061236_006 | alaa | RIGHT | SNUG | FAJR | 177.1s (~3.0 min) | no |
-| 20260816_061821_752 | alaa | RIGHT | SNUG | FAJR | 275.9s (~4.6 min) | no |
+| 20260816_060455_311 | alaa | RIGHT | SNUG | FAJR | 212.9s (~3.5 min) | yes |
+| 20260816_060918_095 | alaa | RIGHT | SNUG | FAJR | 237.4s (~4.0 min) | yes |
+| 20260816_061236_006 | alaa | RIGHT | SNUG | FAJR | 177.1s (~3.0 min) | yes |
+| 20260816_061821_752 | alaa | RIGHT | SNUG | FAJR | 275.9s (~4.6 min) | yes |
+| 20260816_153025_222 | alaa | RIGHT | SNUG | ASR | 267.8s (~4.5 min) | yes |
+| 20260816_153730_289 | alaa | RIGHT | SNUG | DHUHR | 386.6s (~6.4 min) | yes |
 
 ## Progress against m1-03's acceptance criteria
 
-- **≥15 labeled traces**: 11 collected, 6 labeled (3 of the new ones gained golden files as part of the tashahhud-lean fix below; see `m2-03`'s story notes). 4 more traces, 9 more labels still needed.
+- **≥15 labeled traces**: 13 collected, 12 labeled (the 6 newest all gained golden files as part of the `PrayerStateMachine` flicker-tolerance fix's on-device confirmation — see `m2-04`'s addendum and `GoldenTraceTest`). 2 more traces, 1 more label needed (the remaining unlabeled one is the LEFT-wrist trace below, blocked on left-wrist calibration, not just unlabeled by omission).
 - **≥3 distinct people**: still 1 (alaa). 2 more people needed.
 - **Both wrists represented**: LEFT now represented for the first time (`20260815_210549_998`) — see the finding below. Still only one LEFT-wrist trace.
 - **Deliberately loose strap**: LOOSE now represented for the first time (3 traces: the two Maghrib + the Isha above).
 - **Ruku-heavy prayer**: not yet captured.
-- **Sujood al-sahw / extra sajdas**: not yet captured.
+- **Sujood al-sahw / extra sajdas**: not yet captured. Three of the newest FAJR traces do each carry one isolated, unpaired trailing sajda ~60-90s after `PRAYER_COMPLETE`, but that's real post-prayer movement (taking the watch off, standing up), not an intentional sahw during the prayer itself — see the golden-file notes in `GoldenTraceTest` for each.
 
 ### Finding from `20260815_210549_998` (the LEFT-wrist trace)
 
@@ -34,6 +36,10 @@ Run through the real production pipeline with the existing (RIGHT-wrist-calibrat
 ### Finding that led to the tashahhud-lean fix (2026-08-16)
 
 Running the pipeline against the three MAGHRIB/ISHA traces above (the only new traces with a middle tashahhud) reproduced the "9 detected sajdas instead of 8" symptom the user reported from real use, in 2 of 3 opportunities: the lean-forward motion while rising from the middle tashahhud briefly clears the sujood match threshold and — when it happens to hold just past 0.8s — gets confirmed as a false sajda, corrupting the ordinal pairing for the rest of that rakaa's sajdas (rakaa count still lands correctly; sajda count is inflated by one). See `CalibrationMatcher`'s new `leanCentroid` negative example and `m2-03`'s story notes for the fix and the real windows it was derived from.
+
+### The 6 newest traces (2026-08-16 morning + afternoon): real validation of the `PrayerStateMachine` flicker-tolerance fix
+
+Recorded specifically to validate a real live-counting bug fix against full, uninterrupted real prayers rather than only offline unit tests. All 6 processed through the fixed pipeline correctly: rakaa counts exactly match `expectedRakaat` on every one (2/2/2/2/4/4), 0 false rakaat, 100% accuracy across the now-12-trace labeled set. See `m2-04`'s story addendum for the full root-cause writeup this data validates.
 
 ## Discarded (not committed)
 

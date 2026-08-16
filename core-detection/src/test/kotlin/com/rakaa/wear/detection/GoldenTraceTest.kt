@@ -95,6 +95,64 @@ class GoldenTraceTest {
         }
 
     /**
+     * RIGHT wrist, SNUG strap, Fajr (2 rakaat). First of four traces recorded
+     * back to back on a real device the same morning (`m1-03` diverse-data
+     * collection, continued) — this one's the cleanest of the four: exactly
+     * 4 sajdas, no trailing extra.
+     */
+    @Test
+    fun `Fajr trace 1 (20260816_060455_311) matches its golden event sequence`() =
+        runTest {
+            assertMatchesGoldenEvents("20260816_060455_311")
+        }
+
+    /**
+     * Same recording session as trace 1 above. Carries one known-benign
+     * trailing extra sajda ~60s after `PRAYER_COMPLETE` — the same real,
+     * already-understood pattern as Asr trace 2 above (post-prayer movement,
+     * an isolated unpaired `SAJDA,1` with a real multi-second gap before it,
+     * not a structural miscount).
+     */
+    @Test
+    fun `Fajr trace 2 (20260816_060918_095) matches its golden event sequence`() =
+        runTest {
+            assertMatchesGoldenEvents("20260816_060918_095")
+        }
+
+    /** Same session, same known-benign trailing-extra-sajda pattern as trace 2 above (~56s gap this time). */
+    @Test
+    fun `Fajr trace 3 (20260816_061236_006) matches its golden event sequence`() =
+        runTest {
+            assertMatchesGoldenEvents("20260816_061236_006")
+        }
+
+    /** Same session, same known-benign trailing-extra-sajda pattern again (~91s gap this time). */
+    @Test
+    fun `Fajr trace 4 (20260816_061821_752) matches its golden event sequence`() =
+        runTest {
+            assertMatchesGoldenEvents("20260816_061821_752")
+        }
+
+    /**
+     * RIGHT wrist, SNUG strap, Asr (4 rakaat). Recorded the same day
+     * specifically to validate the `PrayerStateMachine` flicker-tolerance fix
+     * against a full, realistic, uninterrupted prayer — clean 8 sajdas, no
+     * trailing extra.
+     */
+    @Test
+    fun `Asr trace 3 (20260816_153025_222) matches its golden event sequence`() =
+        runTest {
+            assertMatchesGoldenEvents("20260816_153025_222")
+        }
+
+    /** Same recording batch as the Asr trace above, Dhuhr (4 rakaat), also clean -- no trailing extra. */
+    @Test
+    fun `Dhuhr trace 2 (20260816_153730_289) matches its golden event sequence`() =
+        runTest {
+            assertMatchesGoldenEvents("20260816_153730_289")
+        }
+
+    /**
      * `PLAN.md` §4's M2 exit criterion: "≥95% rakaa-count accuracy and zero
      * false rakaas across the golden set." Computed as correctly-detected
      * rakaat / true rakaat, summed across every golden trace — not per-trace
@@ -114,6 +172,12 @@ class GoldenTraceTest {
                     "20260815_211142_643",
                     "20260815_211627_002",
                     "20260815_212420_450",
+                    "20260816_060455_311",
+                    "20260816_060918_095",
+                    "20260816_061236_006",
+                    "20260816_061821_752",
+                    "20260816_153025_222",
+                    "20260816_153730_289",
                 )
             val profile = buildGoldenCalibrationProfile()
 
