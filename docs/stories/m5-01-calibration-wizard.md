@@ -28,6 +28,16 @@ As a first-time user, I want to teach the app what my sujood and ruku look like 
 
 `OnboardingScreen`'s prompt text read "Get into sujood, then tap Start" — backwards from how `captureCalibrationSample` (`core-detection`) actually works: tapping Start is what begins the ~2s "get into position" window before the real ~2s capture starts (see that function's own doc comment). The screen was literally asking for something not physically possible — you can't reach up and tap the watch while already down in sujood. Caught immediately on the very first real attempt. Fixed: both prompts (sujood and ruku) now read "Tap Start, then get into position", matching the real mechanism; the capturing-phase label also updated ("Get into position now, then hold...") to describe the same window honestly instead of implying the hold starts immediately.
 
+## Known follow-up gap (2026-08-16, from real on-device use, not yet built)
+
+A successful capture currently jumps straight to the next stage's prompt (e.g. "Practice
+sujood (1 of 2)" → "Practice sujood (2 of 2)") with no acknowledgment that the previous
+one actually worked, and no explicit nudge for what to do next ("stand up, then tap Start
+when ready"). Real user feedback after trying the wizard end to end: it would read better
+with a brief success confirmation and an explicit prompt forward between stages, rather
+than a silent jump straight to "Ready" on the new stage. Deliberately not built now —
+flagged here as a real, scoped UI polish item for a future pass, not forgotten.
+
 ## Technical notes
 Reference: `DESIGN-WEAROS.md` §1 "Onboarding & calibration" (design doc for the phone app — the wrist calibration flow described in `DESIGN-WEAROS.md` §1 is the direct analog), `PLAN.md` §4 M5.
 
