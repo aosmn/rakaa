@@ -10,20 +10,32 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.wear.compose.foundation.AmbientMode
 import androidx.wear.compose.foundation.AmbientTickEffect
 import androidx.wear.compose.foundation.rememberAmbientModeManager
-import androidx.wear.compose.material.Chip
-import androidx.wear.compose.material.ChipDefaults
 import androidx.wear.compose.material.MaterialTheme
 import androidx.wear.compose.material.Text
 import com.rakaa.wear.session.SessionState
 import com.rakaa.wear.session.SessionViewModel
 
 /**
- * Touch is not yet consumed/ignored in interactive mode -- that's m4-02.
+ * `DESIGN-WEAROS.md` §2: "Touch is disabled for the whole session... Only the
+ * hardware button interacts." [consumeAllTouches] (m4-02) swallows every
+ * pointer event landing anywhere on this screen, in both ambient and
+ * interactive mode — sleeve/mat/sujood contact must never trigger anything.
+ * There is, deliberately, no more on-screen way to end a session as of this
+ * story: the old "End session" chip is gone (it could never be reached once
+ * touch is consumed anyway), and [SessionViewModel.endSession] is unused here
+ * until `m4-04`'s `SessionEndDetector` (walk-away/button/timeout) calls it
+ * instead — the next story, not a gap left open-ended.
+ *
+ * Swipe-to-dismiss is blocked at the `NavHost` level instead of here (see
+ * `RakaaNavHost`'s `userSwipeEnabled`), since that gesture is owned by
+ * `SwipeDismissableNavHost`'s own box, outside this composable's tree.
  *
  * Ambient handling (m4-01) uses `androidx.wear.compose.foundation`'s
  * [rememberAmbientModeManager]/[AmbientMode], not the `AmbientLifecycleObserver`
@@ -32,14 +44,14 @@ import com.rakaa.wear.session.SessionViewModel
  * `androidx.wear.ambient.AmbientLifecycleObserver` isn't a project dependency).
  * `compose-foundation` (already a dependency) provides the same intent — a
  * [Composable] ambient/interactive signal plus a system-tick hook — via
- * Google's current documented approach for Compose apps. See this story's
+ * Google's current documented approach for Compose apps. See that story's
  * notes for why AC3's "explicit invalidation on `RakaaCompleted`" isn't
  * achievable with it: there is no app-triggerable early-redraw API here, only
  * [AmbientTickEffect]'s system-scheduled (~once/minute) callback.
  */
 @Composable
 fun SessionScreen(
-    onSessionEnded: (rakaaCount: Int, sajdaCount: Int, durationSeconds: Long) -> Unit,
+    @Suppress("UNUSED_PARAMETER") onSessionEnded: (rakaaCount: Int, sajdaCount: Int, durationSeconds: Long) -> Unit,
     viewModel: SessionViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -53,27 +65,36 @@ fun SessionScreen(
         // tick a chance to redraw.
     }
 
-    if (ambientModeManager.currentAmbientMode is AmbientMode.Ambient) {
-        AmbientSessionContent(rakaaCount = running?.rakaaCount ?: 0)
-    } else {
-        Column(
-            modifier = Modifier.fillMaxSize(),
-            verticalArrangement = Arrangement.Center,
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Text(text = "${running?.rakaaCount ?: 0}")
-            Text(text = "rakaa")
-            Chip(
-                onClick = {
-                    val summary = viewModel.endSession()
-                    onSessionEnded(summary.rakaaCount, summary.sajdaCount, summary.durationSeconds)
-                },
-                label = { Text(text = "End session") },
-                colors = ChipDefaults.primaryChipColors(),
-            )
+    Box(modifier = Modifier.fillMaxSize().consumeAllTouches()) {
+        if (ambientModeManager.currentAmbientMode is AmbientMode.Ambient) {
+            AmbientSessionContent(rakaaCount = running?.rakaaCount ?: 0)
+        } else {
+            Column(
+                modifier = Modifier.fillMaxSize(),
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(text = "${running?.rakaaCount ?: 0}")
+                Text(text = "rakaa")
+            }
         }
     }
 }
+
+/**
+ * Swallows every pointer event at [PointerEventPass.Initial] -- on the way
+ * *down* the tree, before any child composable (or a future one added later)
+ * ever sees it, rather than relying on there being no clickable element left
+ * to rely on. Never completes, matching the screen's own lifetime.
+ */
+private fun Modifier.consumeAllTouches(): Modifier =
+    pointerInput(Unit) {
+        awaitPointerEventScope {
+            while (true) {
+                awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
+            }
+        }
+    }
 
 /**
  * `DESIGN-WEAROS.md` §2: near-black background, one dim numeral, nothing

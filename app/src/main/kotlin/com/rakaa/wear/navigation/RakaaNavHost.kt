@@ -1,6 +1,8 @@
 package com.rakaa.wear.navigation
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavType
 import androidx.navigation.navArgument
@@ -23,9 +25,18 @@ fun RakaaNavHost() {
     // Activity), instead of always starting cold on Start.
     val startupViewModel: AppStartupViewModel = hiltViewModel()
 
+    // m4-02: swipe-to-dismiss is blocked specifically on the Session screen --
+    // Ongoing Activity (m4-03) is the intended recovery path instead, per
+    // PLAN.md's UI table. Tracked reactively (not a one-time check) since the
+    // same NavHost instance lives across the whole back stack's lifetime.
+    val currentBackStackEntry by
+        navController.currentBackStackEntryFlow.collectAsState(initial = navController.currentBackStackEntry)
+    val userSwipeEnabled = currentBackStackEntry?.destination?.route != RakaaDestination.Session.route
+
     SwipeDismissableNavHost(
         navController = navController,
         startDestination = startupViewModel.startDestination,
+        userSwipeEnabled = userSwipeEnabled,
     ) {
         composable(RakaaDestination.Start.route) {
             StartScreen(
