@@ -56,13 +56,15 @@ import com.rakaa.wear.session.SessionViewModel
  * intercepted as a system back-gesture first). Long-press only, not a tap —
  * filters brief incidental sujood/mat contact; a plain tap in that zone is
  * recognized and silently does nothing. Marked with [ManualEndZoneIndicator],
- * a faint static bar dimmer than the numeral itself — a real user found the
- * zone genuinely undiscoverable with no mark at all, so a minimal affordance
- * won out over the fully-invisible posture other elements on this screen use.
- * Present in both ambient and interactive mode, same as the zone itself; its
- * static position/low luminance carries the same burn-in profile the
- * (already static, already dim) ambient numeral itself already carries — not
- * a new class of risk.
+ * a short static bar — a real user found the zone genuinely undiscoverable
+ * with no mark at all, so a minimal affordance won out over the
+ * fully-invisible posture other elements on this screen use. Colored in the
+ * app icon's own gold (`RakaaTheme`'s `colors.primary`, on request, in place
+ * of an initial dimmer gray) rather than [AmbientDimColor] — small enough
+ * (20dp × 2dp) that its brighter, saturated color is a reasonable trade for
+ * a clearer affordance, but it's a genuinely brighter static element than
+ * the dim numeral, not an identical burn-in profile to it. Present in both
+ * ambient and interactive mode, same as the zone itself.
  *
  * Ambient handling (m4-01) uses `androidx.wear.compose.foundation`'s
  * [rememberAmbientModeManager]/[AmbientMode], not the `AmbientLifecycleObserver`
@@ -150,12 +152,14 @@ fun SessionScreen(
 private val ManualEndZoneHeight = 32.dp
 
 /**
- * The bottom-edge fallback zone's only visual trace: a short, faint,
- * static bar — deliberately dimmer than [AmbientDimColor] (which draws the
- * numeral, the screen's one actual piece of content) so it reads as a
- * secondary affordance, not competing for attention. Decoration only, no
- * `pointerInput` of its own — the zone `Box` it sits inside already owns
- * hit-testing for the whole strip.
+ * The bottom-edge fallback zone's only visual trace: a short, static bar in
+ * [MaterialTheme.colors.primary] — `RakaaTheme`'s gold, itself read from the
+ * app icon's own color, not a separate literal picked here. Originally a
+ * dim, low-contrast gray (deliberately dimmer than the numeral, to stay
+ * secondary); switched to the icon's gold on request, for a clearer,
+ * on-brand affordance instead. Decoration only, no `pointerInput` of its
+ * own — the zone `Box` it sits inside already owns hit-testing for the
+ * whole strip.
  */
 @Composable
 private fun ManualEndZoneIndicator() {
@@ -165,16 +169,13 @@ private fun ManualEndZoneIndicator() {
                 .padding(bottom = ManualEndZoneIndicatorBottomPadding)
                 .width(ManualEndZoneIndicatorWidth)
                 .height(ManualEndZoneIndicatorThickness)
-                .background(ManualEndZoneIndicatorColor),
+                .background(MaterialTheme.colors.primary),
     )
 }
 
 private val ManualEndZoneIndicatorBottomPadding = 6.dp
 private val ManualEndZoneIndicatorWidth = 20.dp
 private val ManualEndZoneIndicatorThickness = 2.dp
-
-@Suppress("MagicNumber") // A single deliberately-faint gray value, dimmer than AmbientDimColor on purpose.
-private val ManualEndZoneIndicatorColor = Color(0xFF3A3A3A)
 
 /**
  * Swallows every pointer event at [PointerEventPass.Initial] -- on the way
