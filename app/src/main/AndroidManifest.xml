@@ -9,6 +9,11 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_HEALTH" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- HapticsController (m4-05) needs this to call Vibrator.vibrate() at all,
+         missing since that story was built, never caught because haptics
+         defaulted off; found via the debug vibration test tool, which always
+         vibrates. -->
+    <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />
     <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
     <!-- Needed by SessionService's own foreground notification (m4-03 addendum).
