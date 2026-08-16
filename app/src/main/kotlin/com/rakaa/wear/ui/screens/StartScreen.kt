@@ -1,6 +1,7 @@
 package com.rakaa.wear.ui.screens
 
 import android.Manifest
+import android.content.Context
 import android.content.pm.PackageManager
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -25,6 +26,7 @@ import androidx.wear.compose.material.ChipDefaults
 import androidx.wear.compose.material.Text
 import androidx.wear.compose.material.dialog.Dialog
 import com.rakaa.wear.BuildConfig
+import com.rakaa.wear.ambient.AmbientDisplayCheck
 import com.rakaa.wear.detection.PrayerType
 import com.rakaa.wear.navigation.RakaaDestination
 
@@ -63,6 +65,9 @@ private val navigableFromStart =
 private val sessionPermissions =
     arrayOf(Manifest.permission.ACTIVITY_RECOGNITION, Manifest.permission.POST_NOTIFICATIONS)
 
+private const val PREFS_NAME = "rakaa_prefs"
+private const val KEY_AOD_NOTICE_SHOWN = "aod_notice_shown"
+
 /**
  * Manual prayer selection (m3-03 AC1) — a plain chip list, not a rotary crown
  * picker; that polish is explicitly out of scope for this story.
@@ -74,8 +79,10 @@ fun StartScreen(
 ) {
     val context = LocalContext.current
     val activity = LocalActivity.current
+    val preferences = remember { context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE) }
     var pendingPrayerType by remember { mutableStateOf<PrayerType?>(null) }
     var showRationale by remember { mutableStateOf(false) }
+    var showAodNotice by remember { mutableStateOf(false) }
 
     val permissionLauncher =
         rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
@@ -92,7 +99,7 @@ fun StartScreen(
             ContextCompat.checkSelfPermission(context, it) != PackageManager.PERMISSION_GRANTED
         }
 
-    fun requestSessionStart(prayerType: PrayerType) {
+    fun proceedPastAodCheck(prayerType: PrayerType) {
         val missing = missingSessionPermissions()
         val showRationaleFirst =
             activity != null &&
@@ -109,6 +116,28 @@ fun StartScreen(
             }
         }
     }
+
+    // m4-06: sequenced *before* the permission flow -- an independent, purely
+    // informational gate (nothing to grant, no launcher involved), shown at
+    // most once (persisted), then falls through to the same flow as before.
+    fun requestSessionStart(prayerType: PrayerType) {
+        val alreadySeen = preferences.getBoolean(KEY_AOD_NOTICE_SHOWN, false)
+        if (!alreadySeen && !AmbientDisplayCheck.isEnabled(context)) {
+            pendingPrayerType = prayerType
+            showAodNotice = true
+        } else {
+            proceedPastAodCheck(prayerType)
+        }
+    }
+
+    AodNoticeDialog(
+        showDialog = showAodNotice,
+        onDismiss = {
+            showAodNotice = false
+            preferences.edit().putBoolean(KEY_AOD_NOTICE_SHOWN, true).apply()
+            pendingPrayerType?.let(::proceedPastAodCheck)
+        },
+    )
 
     SessionPermissionsRationaleDialog(
         showDialog = showRationale,
@@ -158,6 +187,32 @@ private fun SessionPermissionsRationaleDialog(
             Text(text = "Activity and notification permissions help your session run reliably and stay visible.")
             Chip(onClick = onGrant, label = { Text(text = "Grant") }, colors = ChipDefaults.primaryChipColors())
             Chip(onClick = onSkip, label = { Text(text = "Not now") }, colors = ChipDefaults.secondaryChipColors())
+        }
+    }
+}
+
+/**
+ * m4-06: purely informational, no "grant" action -- the app cannot turn
+ * Always-On Display on itself (no runtime-grantable permission for it), so
+ * there's nothing to offer beyond explaining what to look for.
+ */
+@Composable
+private fun AodNoticeDialog(
+    showDialog: Boolean,
+    onDismiss: () -> Unit,
+) {
+    Dialog(showDialog = showDialog, onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(
+                text =
+                    "Always-on display is off, so the glance numeral won't show during prayer. " +
+                        "Turn it on from Settings → Display if you'd like it.",
+            )
+            Chip(onClick = onDismiss, label = { Text(text = "Got it") }, colors = ChipDefaults.primaryChipColors())
         }
     }
 }
