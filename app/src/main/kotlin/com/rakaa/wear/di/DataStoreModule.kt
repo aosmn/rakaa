@@ -3,6 +3,8 @@ package com.rakaa.wear.di
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.core.DataStoreFactory
+import com.rakaa.wear.data.CalibrationProfileProto
+import com.rakaa.wear.data.CalibrationProfileSerializer
 import com.rakaa.wear.data.DndState
 import com.rakaa.wear.data.DndStateSerializer
 import dagger.Module
@@ -24,5 +26,15 @@ object DataStoreModule {
         DataStoreFactory.create(
             serializer = DndStateSerializer,
             produceFile = { File(context.filesDir, "datastore/dnd_state.pb") },
+        )
+
+    @Provides
+    @Singleton
+    fun provideCalibrationProfileStore(
+        @ApplicationContext context: Context,
+    ): DataStore<CalibrationProfileProto> =
+        DataStoreFactory.create(
+            serializer = CalibrationProfileSerializer,
+            produceFile = { File(context.filesDir, "datastore/calibration_profile.pb") },
         )
 }

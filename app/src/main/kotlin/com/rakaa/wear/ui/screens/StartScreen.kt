@@ -9,8 +9,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -18,25 +16,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
 import androidx.wear.compose.foundation.lazy.items
-import androidx.wear.compose.material.Chip
-import androidx.wear.compose.material.ChipBorder
-import androidx.wear.compose.material.ChipColors
-import androidx.wear.compose.material.ChipDefaults
-import androidx.wear.compose.material.MaterialTheme
 import androidx.wear.compose.material.Text
 import androidx.wear.compose.material.dialog.Dialog
 import com.rakaa.wear.BuildConfig
 import com.rakaa.wear.ambient.AmbientDisplayCheck
 import com.rakaa.wear.detection.PrayerType
 import com.rakaa.wear.navigation.RakaaDestination
+import com.rakaa.wear.ui.components.RakaaChip
 
 /**
  * Fixed order matches `DESIGN-WEAROS.md`'s rotary picker list. Taraweeh is
@@ -76,38 +68,8 @@ private val sessionPermissions =
 private const val PREFS_NAME = "rakaa_prefs"
 private const val KEY_AOD_NOTICE_SHOWN = "aod_notice_shown"
 
-/** Narrower than the old full-width chips, and the same for every one of them, deliberately. */
-private val ChipWidth = 140.dp
-
 /** Vertical gap between chips, both in the main list and stacked inside a dialog. */
 private val ChipSpacing = 8.dp
-
-/**
- * `Chip`'s label slot is a `RowScope`, which left-aligns a bare [Text] by
- * default (it doesn't stretch to fill the chip on its own) -- `fillMaxWidth`
- * plus [TextAlign.Center] is what actually centers it within the chip.
- */
-@Composable
-private fun ChipLabel(text: String) {
-    Text(text = text, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
-}
-
-/**
- * Black fill, gold outline/text — [MaterialTheme.colors.primary] is
- * `RakaaTheme`'s gold, itself read from the app icon's own color
- * (`ic_launcher_foreground` in `colors.xml`), not a separate literal here.
- * One shared pair of helpers rather than repeating `colors =`/`border =` at
- * every one of this screen's `Chip` call sites.
- */
-@Composable
-private fun goldOutlineChipColors(): ChipColors =
-    ChipDefaults.chipColors(backgroundColor = Color.Black, contentColor = MaterialTheme.colors.primary)
-
-@Composable
-private fun goldOutlineChipBorder(): ChipBorder =
-    ChipDefaults.outlinedChipBorder(
-        borderColor = MaterialTheme.colors.primary,
-    )
 
 /**
  * Manual prayer selection (m3-03 AC1) — a plain chip list, not a rotary crown
@@ -199,22 +161,10 @@ fun StartScreen(
     ) {
         item { Text(text = "Rakaa") }
         items(selectablePrayers) { prayerType ->
-            Chip(
-                onClick = { requestSessionStart(prayerType) },
-                label = { ChipLabel(prayerType.displayName()) },
-                colors = goldOutlineChipColors(),
-                border = goldOutlineChipBorder(),
-                modifier = Modifier.width(ChipWidth),
-            )
+            RakaaChip(text = prayerType.displayName(), onClick = { requestSessionStart(prayerType) })
         }
         items(navigableFromStart) { destination ->
-            Chip(
-                onClick = { onNavigate(destination) },
-                label = { ChipLabel(destination.name) },
-                colors = goldOutlineChipColors(),
-                border = goldOutlineChipBorder(),
-                modifier = Modifier.width(ChipWidth),
-            )
+            RakaaChip(text = destination.name, onClick = { onNavigate(destination) })
         }
     }
 }
@@ -233,20 +183,8 @@ private fun SessionPermissionsRationaleDialog(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text(text = "Activity and notification permissions help your session run reliably and stay visible.")
-            Chip(
-                onClick = onGrant,
-                label = { ChipLabel("Grant") },
-                colors = goldOutlineChipColors(),
-                border = goldOutlineChipBorder(),
-                modifier = Modifier.width(ChipWidth),
-            )
-            Chip(
-                onClick = onSkip,
-                label = { ChipLabel("Not now") },
-                colors = goldOutlineChipColors(),
-                border = goldOutlineChipBorder(),
-                modifier = Modifier.width(ChipWidth),
-            )
+            RakaaChip(text = "Grant", onClick = onGrant)
+            RakaaChip(text = "Not now", onClick = onSkip)
         }
     }
 }
@@ -272,13 +210,7 @@ private fun AodNoticeDialog(
                     "Always-on display is off, so the glance numeral won't show during prayer. " +
                         "Turn it on from Settings → Display if you'd like it.",
             )
-            Chip(
-                onClick = onDismiss,
-                label = { ChipLabel("Got it") },
-                colors = goldOutlineChipColors(),
-                border = goldOutlineChipBorder(),
-                modifier = Modifier.width(ChipWidth),
-            )
+            RakaaChip(text = "Got it", onClick = onDismiss)
         }
     }
 }

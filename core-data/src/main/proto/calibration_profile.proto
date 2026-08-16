@@ -1,0 +1,30 @@
+syntax = "proto3";
+
+option java_package = "com.rakaa.wear.data";
+option java_multiple_files = true;
+
+// A static 3D reference direction (PLAN.md §3 core-data CalibrationProto).
+message OrientationProto {
+  double x = 1;
+  double y = 2;
+  double z = 3;
+}
+
+// A user's own recorded sujood/ruku calibration (m5-01's onboarding wizard),
+// persisted so real detection uses this device/wrist instead of the shared
+// default profile. recorded_at_epoch_millis == 0 means "never calibrated" --
+// the app falls back to the default profile until the wizard has run once.
+//
+// Deliberately does *not* carry a persisted variance/stillness threshold,
+// even though PLAN.md §3 names one alongside the centroids: the wizard does
+// measure a quality-check variance per practice hold (gating its own "try
+// snugging your strap" retry prompt), but that's a ~2s sample -- nowhere
+// near enough to safely re-derive a new safety-critical runtime threshold.
+// The shared, already cross-trace-validated stillnessVarianceThreshold
+// default keeps being used at runtime regardless of calibration state; see
+// CalibrationRepository's own doc comment.
+message CalibrationProfileProto {
+  OrientationProto sujood_centroid = 1;
+  OrientationProto ruku_centroid = 2;
+  int64 recorded_at_epoch_millis = 3;
+}

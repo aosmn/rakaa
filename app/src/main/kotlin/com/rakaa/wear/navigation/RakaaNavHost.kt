@@ -75,7 +75,9 @@ fun RakaaNavHost() {
         }
         composable(RakaaDestination.History.route) { HistoryScreen() }
         composable(RakaaDestination.Settings.route) { SettingsScreen() }
-        composable(RakaaDestination.Onboarding.route) { OnboardingScreen() }
+        composable(RakaaDestination.Onboarding.route) {
+            OnboardingScreen(onFinished = { navController.popBackStack() })
+        }
         debugRoutes(navController)
     }
 }

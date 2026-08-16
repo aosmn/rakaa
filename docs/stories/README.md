@@ -37,7 +37,7 @@ _Started ahead of `m1-04`'s formal go/no-go closing, by explicit decision — se
 - [x] [m4-06-aod-detection-notice.md](m4-06-aod-detection-notice.md) — Detect Always-On Display being off, explain once (the app can't force AOD on — no runtime-grantable permission for it — so this is detect-and-explain only, not a fix; jumped the queue from `m4-01`'s flagged gap; `AmbientDisplayCheck` unit tested directly, not yet verified on-device)
 
 ## Epic M5 — Onboarding, calibration & surfaces
-- [m5-01-calibration-wizard.md](m5-01-calibration-wizard.md) — Practice sujood/ruku calibration wizard
+- [x] [m5-01-calibration-wizard.md](m5-01-calibration-wizard.md) — Practice sujood/ruku calibration wizard (new `core-detection` `captureCalibrationSample` — pure Kotlin, unit-tested with synthetic sensor sequences, no device needed; new `CalibrationProto`/`CalibrationRepository` persistence, real temp-file DataStore tests; `CalibrationWizardViewModel`'s retry/averaging/save state machine unit-tested via a fake `CalibrationSampleCapturer`, 6 cases; wired into `SessionService` so a real calibrated profile is actually used once one exists, falling back to the shared default otherwise; deliberately keeps jalsa/lean centroids and the stillness threshold on the shared default rather than re-deriving them from a first-run wizard, see story notes; shared `RakaaChip` extracted from `StartScreen` along the way; not yet verified on-device)
 - [m5-02-dnd-onboarding.md](m5-02-dnd-onboarding.md) — DND permission deep-link flow
 - [m5-03-settings-screen.md](m5-03-settings-screen.md) — Settings screen
 - [m5-04-history-screen.md](m5-04-history-screen.md) — Session history

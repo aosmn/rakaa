@@ -17,6 +17,7 @@ import androidx.core.content.ContextCompat
 import androidx.wear.ongoing.OngoingActivity
 import com.rakaa.wear.MainActivity
 import com.rakaa.wear.R
+import com.rakaa.wear.calibration.CalibrationRepository
 import com.rakaa.wear.detection.CalibrationMatcher
 import com.rakaa.wear.detection.Clock
 import com.rakaa.wear.detection.DetectionPipeline
@@ -70,6 +71,9 @@ class SessionService : Service() {
     @Inject
     lateinit var clock: Clock
 
+    @Inject
+    lateinit var calibrationRepository: CalibrationRepository
+
     private val scope = CoroutineScope(SupervisorJob())
     private var collectJob: Job? = null
     private var wakeLock: PowerManager.WakeLock? = null
@@ -96,11 +100,10 @@ class SessionService : Service() {
             sessionRepository.startSession(prayerType)
             scope.launch { dndController.startSession() }
 
-            val pipeline = DetectionPipeline(CalibrationMatcher(defaultCalibrationProfile), prayerType)
             val samples = sensorPipeline.accelSamples(maxReportLatencyUs = HAPTICS_LATENCY_US)
             // m4-05: hardcoded, all-off HapticsSettings until m5-03's Settings screen
             // exists to let a user actually change them -- same interim-scaffolding
-            // pattern defaultCalibrationProfile already established for m5-01.
+            // pattern defaultCalibrationProfile itself is.
             val hapticsController = HapticsController(vibratorAccess, defaultHapticsSettings, prayerType, scope)
 
             // m4-04: any of walking, the button, or the inactivity timeout ends the
@@ -112,6 +115,14 @@ class SessionService : Service() {
 
             collectJob =
                 scope.launch {
+                    // m5-01: the wizard's own saved profile, once one exists -- falls
+                    // back to the shared, real-trace-derived default profile otherwise
+                    // (still the case for every session before the wizard's first run).
+                    // Read fresh per session, not cached at injection time, so a
+                    // recalibration mid-app-lifetime takes effect on the very next
+                    // session without needing SessionService itself to be recreated.
+                    val profile = calibrationRepository.loadProfile() ?: defaultCalibrationProfile
+                    val pipeline = DetectionPipeline(CalibrationMatcher(profile), prayerType)
                     pipeline.process(samples).collect { event ->
                         sessionRepository.onEvent(event)
                         hapticsController.onEvent(event)
