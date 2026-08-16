@@ -5,6 +5,7 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import androidx.test.core.app.ApplicationProvider
+import com.rakaa.wear.MainActivity
 import com.rakaa.wear.detection.PrayerType
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -53,6 +54,21 @@ class SessionServiceTest {
 
         assertNotNull(notification)
         assertTrue(notification.flags and Notification.FLAG_ONGOING_EVENT != 0)
+    }
+
+    @Test
+    fun `onCreate builds a notification whose touch target returns to MainActivity`() {
+        // m4-03: the piece genuinely checkable without a real device -- whether
+        // the OS actually surfaces this as a recoverable Ongoing Activity
+        // indicator, and whether MainActivity lands on the right screen once
+        // reopened, both need one (see this story's notes).
+        val controller = Robolectric.buildService(SessionService::class.java).create()
+
+        val shadowService = shadowOf(controller.get())
+        val notification = shadowService.lastForegroundNotification
+        val shadowPendingIntent = shadowOf(notification.contentIntent)
+
+        assertEquals(MainActivity::class.java.name, shadowPendingIntent.savedIntent.component?.className)
     }
 
     @Test

@@ -31,7 +31,7 @@ _Started ahead of `m1-04`'s formal go/no-go closing, by explicit decision — se
 ## Epic M4 — In-prayer hardening
 - [x] [m4-01-ambient-mode.md](m4-01-ambient-mode.md) — Ambient screen + dim numeral (black bg + dim numeral wired into Session screen via `androidx.wear.compose.foundation`'s ambient API, not Horologist `AmbientAware`/`AmbientLifecycleObserver` — neither is actually available in this project, see story notes; explicit invalidate-on-`RakaaCompleted` found to be infeasible with any current ambient API, not just a per-device risk — the numeral reads live state instead so it's never stale-by-construction; verified on-device after discovering the test watch's Always-On Display was off at the OS level — not a code bug, see addendum; that setting being user-dependent is tracked as a real, open UX gap)
 - [m4-02-touch-lock.md](m4-02-touch-lock.md) — Touch lock + swipe-dismiss block
-- [m4-03-ongoing-activity.md](m4-03-ongoing-activity.md) — Ongoing Activity session pin
+- [x] [m4-03-ongoing-activity.md](m4-03-ongoing-activity.md) — Ongoing Activity session pin (jumped the queue: found on-device that `MainActivity` gets backgrounded/torn down by the OS's ambient-task management even though `SessionService` keeps running correctly — exactly what this story exists to fix; new `androidx.wear:wear-ongoing` dependency, `AppStartupViewModel` makes reopening the app land on the live Session screen instead of Start when one's running; not yet verified on-device)
 - [m4-04-session-end-detector.md](m4-04-session-end-detector.md) — Walk-away / button / timeout end
 - [m4-05-haptics-controller.md](m4-05-haptics-controller.md) — Sajda tick, rakaa count, final-rakaa cue
 

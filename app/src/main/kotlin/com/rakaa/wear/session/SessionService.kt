@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -11,7 +12,10 @@ import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
+import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
+import androidx.wear.ongoing.OngoingActivity
+import com.rakaa.wear.MainActivity
 import com.rakaa.wear.R
 import com.rakaa.wear.detection.CalibrationMatcher
 import com.rakaa.wear.detection.DetectionPipeline
@@ -153,6 +157,13 @@ class SessionService : Service() {
         wakeLock = null
     }
 
+    /**
+     * `NotificationCompat.Builder`, not the platform `Notification.Builder` this used
+     * before m4-03 -- [OngoingActivity.Builder] requires the compat type, since it writes
+     * its data as notification extras that only [OngoingActivity] itself knows how to
+     * read back out (`recoverOngoingActivity`), not something [Notification.Builder]
+     * alone could produce.
+     */
     private fun buildNotification(): Notification {
         val manager = getSystemService(NotificationManager::class.java)
         if (manager.getNotificationChannel(CHANNEL_ID) == null) {
@@ -161,14 +172,47 @@ class SessionService : Service() {
                 NotificationChannel(CHANNEL_ID, channelName, NotificationManager.IMPORTANCE_LOW),
             )
         }
-        return Notification
-            .Builder(this, CHANNEL_ID)
-            .setContentTitle(getString(R.string.session_notification_title))
-            // Placeholder system icon, matching TraceRecordingService's precedent --
-            // real branded iconography isn't part of this story's scope.
-            .setSmallIcon(android.R.drawable.ic_popup_reminder)
-            .setOngoing(true)
+        val touchIntent = sessionTouchIntent()
+        val notificationBuilder =
+            NotificationCompat
+                .Builder(this, CHANNEL_ID)
+                .setContentTitle(getString(R.string.session_notification_title))
+                // Placeholder system icon, matching TraceRecordingService's precedent --
+                // real branded iconography isn't part of this story's scope.
+                .setSmallIcon(android.R.drawable.ic_popup_reminder)
+                .setOngoing(true)
+                .setContentIntent(touchIntent)
+
+        // m4-03: pins the session to the watch face/recents and gives the OS a tap
+        // target that returns straight to the live Session screen, instead of this
+        // being an ordinary backgroundable task once the Activity itself is gone.
+        // Modifies notificationBuilder's extras in place -- must run before build().
+        // Auto-clears when the notification does (this service's own onDestroy,
+        // via the platform's standard foreground-service-stop behavior); no
+        // separate teardown call needed here.
+        OngoingActivity
+            .Builder(applicationContext, NOTIFICATION_ID, notificationBuilder)
+            .setTouchIntent(touchIntent)
             .build()
+            .apply(applicationContext)
+
+        return notificationBuilder.build()
+    }
+
+    /**
+     * Returns to [MainActivity]; [com.rakaa.wear.navigation.AppStartupViewModel]
+     * (m4-03) is what makes that land back on the live Session screen rather than
+     * Start, by reading [SessionRepository.state] fresh at that point -- not
+     * something this PendingIntent itself needs to encode.
+     */
+    private fun sessionTouchIntent(): PendingIntent {
+        val intent = Intent(this, MainActivity::class.java).apply { flags = Intent.FLAG_ACTIVITY_SINGLE_TOP }
+        return PendingIntent.getActivity(
+            this,
+            0,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
     }
 
     private fun Intent?.readPrayerType(): PrayerType =

@@ -1,6 +1,7 @@
 package com.rakaa.wear.navigation
 
 import androidx.compose.runtime.Composable
+import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavType
 import androidx.navigation.navArgument
 import androidx.wear.compose.navigation.SwipeDismissableNavHost
@@ -17,10 +18,14 @@ import com.rakaa.wear.ui.screens.SummaryScreen
 @Composable
 fun RakaaNavHost() {
     val navController = rememberSwipeDismissableNavController()
+    // m4-03: lands directly back on the live Session screen if one's already
+    // running (e.g. Ongoing Activity tap after the OS backgrounded the
+    // Activity), instead of always starting cold on Start.
+    val startupViewModel: AppStartupViewModel = hiltViewModel()
 
     SwipeDismissableNavHost(
         navController = navController,
-        startDestination = RakaaDestination.Start.route,
+        startDestination = startupViewModel.startDestination,
     ) {
         composable(RakaaDestination.Start.route) {
             StartScreen(
