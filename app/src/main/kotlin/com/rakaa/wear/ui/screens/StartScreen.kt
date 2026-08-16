@@ -46,16 +46,26 @@ private val navigableFromStart =
     }
 
 /**
+ * Requested before starting a session, opportunistically (never a hard gate —
+ * a denial just keeps today's existing degraded-but-functional behavior):
+ * - `ACTIVITY_RECOGNITION` (m5-06): lets `SessionService` pick the `health`
+ *   FGS type instead of `dataSync`, which has a shared 6h/24h running budget
+ *   that can silently kill a real session once exhausted.
+ * - `POST_NOTIFICATIONS` (m4-03 addendum): without it, the session's
+ *   foreground notification — and therefore the Ongoing Activity data
+ *   embedded in it (m4-03) — is silently suppressed by the OS. Found
+ *   on-device: `dumpsys notification` showed `numPostedByApp=0` despite the
+ *   app enqueuing one on every session start, and the Ongoing Activity
+ *   indicator never appeared. `m3-01` originally flagged this permission's
+ *   absence as a cosmetic-only gap ("the notification might not display");
+ *   it's actually load-bearing for `m4-03`'s entire feature.
+ */
+private val sessionPermissions =
+    arrayOf(Manifest.permission.ACTIVITY_RECOGNITION, Manifest.permission.POST_NOTIFICATIONS)
+
+/**
  * Manual prayer selection (m3-03 AC1) — a plain chip list, not a rotary crown
  * picker; that polish is explicitly out of scope for this story.
- *
- * Requests `ACTIVITY_RECOGNITION` before starting a session (m5-06), so
- * `SessionService`'s already-correct FGS-type selection (m3-01) can actually
- * pick `health` instead of always falling back to `dataSync` — which has a
- * shared 6h/24h running budget that can silently kill a real session once
- * exhausted (found on-device during m4-01's testing, see m5-06's story
- * notes). A denial still starts the session via that existing fallback —
- * this request is purely opportunistic, never a hard gate.
  */
 @Composable
 fun StartScreen(
@@ -68,39 +78,43 @@ fun StartScreen(
     var showRationale by remember { mutableStateOf(false) }
 
     val permissionLauncher =
-        rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
-            // Proceed either way -- SessionService's dataSync fallback already handles
-            // denial gracefully; this request only exists to give it the chance to use
-            // the health type instead when granted.
+        rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+            // Proceed either way -- SessionService's dataSync fallback and a
+            // suppressed notification are both handled gracefully elsewhere (no
+            // crash, just reduced reliability/visibility); these requests are
+            // purely opportunistic, never a hard gate.
             pendingPrayerType?.let(onSelectPrayer)
             pendingPrayerType = null
         }
 
+    fun missingSessionPermissions(): List<String> =
+        sessionPermissions.filter {
+            ContextCompat.checkSelfPermission(context, it) != PackageManager.PERMISSION_GRANTED
+        }
+
     fun requestSessionStart(prayerType: PrayerType) {
-        val granted =
-            ContextCompat.checkSelfPermission(context, Manifest.permission.ACTIVITY_RECOGNITION) ==
-                PackageManager.PERMISSION_GRANTED
+        val missing = missingSessionPermissions()
         val showRationaleFirst =
             activity != null &&
-                ActivityCompat.shouldShowRequestPermissionRationale(activity, Manifest.permission.ACTIVITY_RECOGNITION)
+                missing.any { ActivityCompat.shouldShowRequestPermissionRationale(activity, it) }
         when {
-            granted -> onSelectPrayer(prayerType)
+            missing.isEmpty() -> onSelectPrayer(prayerType)
             showRationaleFirst -> {
                 pendingPrayerType = prayerType
                 showRationale = true
             }
             else -> {
                 pendingPrayerType = prayerType
-                permissionLauncher.launch(Manifest.permission.ACTIVITY_RECOGNITION)
+                permissionLauncher.launch(missing.toTypedArray())
             }
         }
     }
 
-    ActivityRecognitionRationaleDialog(
+    SessionPermissionsRationaleDialog(
         showDialog = showRationale,
         onGrant = {
             showRationale = false
-            permissionLauncher.launch(Manifest.permission.ACTIVITY_RECOGNITION)
+            permissionLauncher.launch(missingSessionPermissions().toTypedArray())
         },
         onSkip = {
             showRationale = false
@@ -130,7 +144,7 @@ fun StartScreen(
 
 /** One-line rationale (m5-06 AC4), shown only on a second request attempt, mirroring m5-02's DND messaging pattern. */
 @Composable
-private fun ActivityRecognitionRationaleDialog(
+private fun SessionPermissionsRationaleDialog(
     showDialog: Boolean,
     onGrant: () -> Unit,
     onSkip: () -> Unit,
@@ -141,7 +155,7 @@ private fun ActivityRecognitionRationaleDialog(
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Text(text = "Activity permission helps your session keep running reliably during long prayers.")
+            Text(text = "Activity and notification permissions help your session run reliably and stay visible.")
             Chip(onClick = onGrant, label = { Text(text = "Grant") }, colors = ChipDefaults.primaryChipColors())
             Chip(onClick = onSkip, label = { Text(text = "Not now") }, colors = ChipDefaults.secondaryChipColors())
         }
