@@ -49,6 +49,7 @@ _Started ahead of `m1-04`'s formal go/no-go closing, by explicit decision — se
 - [m6-04-accessibility.md](m6-04-accessibility.md) — TalkBack accessibility pass
 - [m6-05-play-beta-rollout.md](m6-05-play-beta-rollout.md) — Play listing + closed beta
 - [m6-06-golden-set-expansion.md](m6-06-golden-set-expansion.md) — Expand golden set from beta traces
+- [m6-07-left-wrist-calibration.md](m6-07-left-wrist-calibration.md) — Fix left-wrist detection (currently zero sajdas detected — see `m2-03`'s addendum); deliberately sequenced last, blocked on both `m1-03` and `m6-06` for the extra left-wrist data it needs
 
 ## Post-1.0 (not yet broken into stories)
 Taraweeh mode, seated-prayer profile, opt-in labeled recording → TFLite v2 classifier, prayer-times tile defaults. See `DESIGN-WEAROS.md` §5.
