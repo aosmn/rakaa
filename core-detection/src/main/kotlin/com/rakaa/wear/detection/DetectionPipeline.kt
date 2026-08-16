@@ -21,12 +21,19 @@ import kotlinx.coroutines.flow.flow
  * [PrayerStateMachine]. Unlike [GravityEstimator]/[WindowFeatureExtractor], a
  * single [DetectionPipeline] instance is meant for exactly one session's worth of
  * samples, not concurrent reuse — matching [PrayerStateMachine]'s own contract.
+ *
+ * [inactivityTimeoutNanos] defaults to [PrayerStateMachine.DEFAULT_INACTIVITY_TIMEOUT_NANOS]
+ * (matching every existing caller's behavior unchanged) but is a real
+ * constructor parameter, not baked in, so `SessionService` (m5-03) can pass a
+ * user-configured value straight through without this class needing to know
+ * anything about where that value came from.
  */
 class DetectionPipeline(
     private val classifier: PostureClassifier,
     private val prayerType: PrayerType,
     private val gravityEstimator: GravityEstimator = GravityEstimator(),
     private val windowFeatureExtractor: WindowFeatureExtractor = WindowFeatureExtractor(),
+    private val inactivityTimeoutNanos: Long = PrayerStateMachine.DEFAULT_INACTIVITY_TIMEOUT_NANOS,
 ) {
     fun process(samples: Flow<AccelSample>): Flow<PrayerEvent> =
         flow {
@@ -43,8 +50,11 @@ class DetectionPipeline(
             windows.collect { window ->
                 currentWindowNanos = window.windowStartNanos
                 val machine =
-                    stateMachine ?: PrayerStateMachine(clock = Clock { currentWindowNanos }, prayerType = prayerType)
-                        .also { stateMachine = it }
+                    stateMachine ?: PrayerStateMachine(
+                        clock = Clock { currentWindowNanos },
+                        prayerType = prayerType,
+                        inactivityTimeoutNanos = inactivityTimeoutNanos,
+                    ).also { stateMachine = it }
                 val posture = classifier.classify(window).posture
                 machine.onPostureClassified(posture).forEach { event -> emit(event) }
             }

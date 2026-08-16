@@ -26,9 +26,10 @@ import com.rakaa.wear.detection.PrayerType
 import com.rakaa.wear.detection.defaultCalibrationProfile
 import com.rakaa.wear.dnd.DndController
 import com.rakaa.wear.haptics.HapticsController
+import com.rakaa.wear.haptics.RakaaFeedbackMode
 import com.rakaa.wear.haptics.VibratorAccess
-import com.rakaa.wear.haptics.defaultHapticsSettings
 import com.rakaa.wear.sensors.SensorPipeline
+import com.rakaa.wear.settings.SettingsRepository
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -74,6 +75,9 @@ class SessionService : Service() {
     @Inject
     lateinit var calibrationRepository: CalibrationRepository
 
+    @Inject
+    lateinit var settingsRepository: SettingsRepository
+
     private val scope = CoroutineScope(SupervisorJob())
     private var collectJob: Job? = null
     private var wakeLock: PowerManager.WakeLock? = null
@@ -100,12 +104,6 @@ class SessionService : Service() {
             sessionRepository.startSession(prayerType)
             scope.launch { dndController.startSession() }
 
-            val samples = sensorPipeline.accelSamples(maxReportLatencyUs = HAPTICS_LATENCY_US)
-            // m4-05: hardcoded, all-off HapticsSettings until m5-03's Settings screen
-            // exists to let a user actually change them -- same interim-scaffolding
-            // pattern defaultCalibrationProfile itself is.
-            val hapticsController = HapticsController(vibratorAccess, defaultHapticsSettings, prayerType, scope)
-
             // m4-04: any of walking, the button, or the inactivity timeout ends the
             // session -- idempotent via `ended`, since more than one could fire
             // near-simultaneously. A local lambda, not a class member, deliberately:
@@ -122,7 +120,30 @@ class SessionService : Service() {
                     // recalibration mid-app-lifetime takes effect on the very next
                     // session without needing SessionService itself to be recreated.
                     val profile = calibrationRepository.loadProfile() ?: defaultCalibrationProfile
-                    val pipeline = DetectionPipeline(CalibrationMatcher(profile), prayerType)
+
+                    // m5-03: same freshness reasoning as the calibration profile above --
+                    // a settings change takes effect on the next session, not this one
+                    // (already in progress), without needing the service recreated.
+                    val settings = settingsRepository.currentSettings()
+
+                    // A7: unbatched only actually matters once a haptic mode is enabled
+                    // (taps must land during the rise from sajda); batched otherwise,
+                    // since the ambient numeral tolerates lag. Was hardcoded unbatched
+                    // unconditionally until real settings existed to key off -- m4-05's
+                    // own notes named this exact wiring as m5-03's job.
+                    val hapticsEnabled =
+                        settings.haptics.rakaaFeedbackMode != RakaaFeedbackMode.Off || settings.haptics.sajdaTickEnabled
+                    val latencyUs = if (hapticsEnabled) SensorPipeline.UNBATCHED else BATCHED_LATENCY_US
+                    val samples = sensorPipeline.accelSamples(maxReportLatencyUs = latencyUs)
+                    val hapticsController = HapticsController(vibratorAccess, settings.haptics, prayerType, scope)
+
+                    val inactivityTimeoutNanos = settings.inactivityTimeoutMinutes * NANOS_PER_MINUTE
+                    val pipeline =
+                        DetectionPipeline(
+                            CalibrationMatcher(profile),
+                            prayerType,
+                            inactivityTimeoutNanos = inactivityTimeoutNanos,
+                        )
                     pipeline.process(samples).collect { event ->
                         sessionRepository.onEvent(event)
                         hapticsController.onEvent(event)
@@ -305,13 +326,11 @@ class SessionService : Service() {
         // 60-90 min range (DESIGN-WEAROS.md), never the expected release path.
         private const val MAX_SESSION_DURATION_MS = 2 * 60 * 60 * 1000L
 
-        // A7: unbatched is required once haptics are enabled (taps must land during
-        // the rise from sajda), but not otherwise (the ambient numeral tolerates lag,
-        // per A7's own 2s-batching-when-off guidance). Hardcoded to unbatched
-        // unconditionally for now, matching HapticsController's own hardcoded
-        // all-off defaultHapticsSettings (m4-05) -- correct today since haptics are
-        // always off, but dynamic latency selection keyed to live settings is
-        // m5-03's job once real toggles exist, not wired here.
-        private const val HAPTICS_LATENCY_US = SensorPipeline.UNBATCHED
+        // A7: batching latency once haptics are off -- the ambient numeral tolerates
+        // this much lag; unbatched (SensorPipeline.UNBATCHED) is used instead whenever
+        // any haptic mode is enabled, computed live in onStartCommand (m5-03).
+        private const val BATCHED_LATENCY_US = 2_000_000
+
+        private const val NANOS_PER_MINUTE = 60_000_000_000L
     }
 }

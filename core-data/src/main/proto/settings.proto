@@ -1,0 +1,30 @@
+syntax = "proto3";
+
+option java_package = "com.rakaa.wear.data";
+option java_multiple_files = true;
+
+// User-adjustable app settings (m5-03, PLAN.md §3 core-data SettingsProto):
+// the three haptic toggles from m4-05, the inactivity timeout, and the
+// ambient numeral dimness (m5-07's "added scope" note on this story --
+// persisted here even though m5-07 itself is what makes the ambient screen
+// actually read it).
+//
+// rakaa_feedback_mode's zero value is OFF itself, not a separate
+// UNSPECIFIED sentinel -- DESIGN-WEAROS.md's real default *is* off, so a
+// fresh, never-touched proto already resolves to the correct behavior with
+// no extra "has this been set" bookkeeping. inactivity_timeout_minutes and
+// ambient_numeral_dim_gray use 0 to mean "never set, use the real default"
+// instead, since 0 isn't a value either of those would ever legitimately
+// hold (see SettingsRepository for where that fallback is resolved).
+message SettingsProto {
+  RakaaFeedbackModeProto rakaa_feedback_mode = 1;
+  bool sajda_tick_enabled = 2;
+  int32 inactivity_timeout_minutes = 3;
+  int32 ambient_numeral_dim_gray = 4;
+}
+
+enum RakaaFeedbackModeProto {
+  RAKAA_FEEDBACK_MODE_OFF = 0;
+  RAKAA_FEEDBACK_MODE_COUNT = 1;
+  RAKAA_FEEDBACK_MODE_FINAL_CUE = 2;
+}

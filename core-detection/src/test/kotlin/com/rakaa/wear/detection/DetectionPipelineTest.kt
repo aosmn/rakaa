@@ -60,6 +60,28 @@ class DetectionPipelineTest {
             )
         }
 
+    @Test
+    fun `a custom inactivityTimeoutNanos is actually honored, not just accepted and ignored`() =
+        runTest {
+            // 2s of "OTHER" (standing) -- WindowFeatureExtractor only emits a window
+            // once a sample arrives *past* its boundary, so this needs to comfortably
+            // clear 1500ms to guarantee the window crossing the 1s custom timeout (at
+            // t=1000ms) actually gets emitted at all. Crosses a 1s custom timeout but
+            // is nowhere near PrayerStateMachine's real 5-minute default, so this only
+            // fires InactivityTimeout if the custom value actually took effect.
+            val standing = constantSamples(x = 0.1f, y = -0.97f, z = -0.25f, startMs = 0, endMs = 2000)
+            val pipeline =
+                DetectionPipeline(
+                    CalibrationMatcher(profile),
+                    PrayerType.OPEN,
+                    inactivityTimeoutNanos = 1_000_000_000L,
+                )
+
+            val events = pipeline.process(standing.asFlow()).toList()
+
+            assertEquals(listOf(PrayerEvent.InactivityTimeout), events)
+        }
+
     /**
      * One sample every 20ms (50Hz, matching real sensor cadence) from
      * [startMs] to [endMs], all at the same orientation.

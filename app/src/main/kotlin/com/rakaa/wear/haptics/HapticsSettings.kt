@@ -16,16 +16,14 @@ sealed interface RakaaFeedbackMode {
 }
 
 /**
- * [HapticsController]'s inputs (m4-05 AC4). All three toggles default off, per
- * `DESIGN-WEAROS.md` §2 ("opt-in, off by default"). No persistence or Settings
- * UI here — `m5-03`'s Settings screen is what will actually let a user change
- * these; until then, [com.rakaa.wear.session.SessionService] wires a single
- * hardcoded [defaultHapticsSettings] value, the same interim-scaffolding
- * pattern `defaultCalibrationProfile` already established for `m5-01`.
+ * [HapticsController]'s inputs (m4-05 AC4). Per `DESIGN-WEAROS.md` §2 ("opt-in,
+ * off by default"), the real default for both toggles is off — this class's
+ * own no-arg default. Persisted and made user-changeable via
+ * [com.rakaa.wear.settings.SettingsRepository] (m5-03); `SessionService` reads
+ * a resolved [com.rakaa.wear.settings.AppSettings.haptics] fresh per session,
+ * not this class's default directly.
  */
 data class HapticsSettings(
     val rakaaFeedbackMode: RakaaFeedbackMode = RakaaFeedbackMode.Off,
     val sajdaTickEnabled: Boolean = false,
 )
-
-val defaultHapticsSettings = HapticsSettings()
