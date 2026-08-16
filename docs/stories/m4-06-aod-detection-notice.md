@@ -26,6 +26,12 @@ Important distinction confirmed directly: this only affects the glance-numeral *
 - **Testing**: `AmbientDisplayCheckTest` (Robolectric — needs a real `ContentResolver`) covers the enabled/disabled/missing-key cases directly, including the fail-open default. The `StartScreen` dialog-sequencing logic itself is thin Compose UI glue, reviewed directly rather than test-harnessed, matching this project's established bar for that class of code (`m5-06`'s own permission dialogs, `SessionScreen`'s ambient branch — none have dedicated UI tests either).
 - **Not yet verified on-device**: `AmbientDisplayCheck` itself is unit tested directly against both states, but the actual `StartScreen` dialog appearing (and only once, and not blocking the session) hasn't been confirmed on the real watch yet — needs AOD toggled off there to see it fire.
 
+## Addendum (2026-08-16): `ambient_enabled` reverts on its own, and counting is confirmed unaffected either way
+
+While investigating an unrelated live-counting report, forced `ambient_enabled` on via `adb shell settings put global ambient_enabled 1` to test whether it explained the app backgrounding mid-session. Checked again a short time later, with nothing else touching it deliberately: back to `0`. Something on this real device (most likely Samsung's own power-management policy, not identified further) actively reverts this setting rather than leaving an override in place — meaning even a user who finds and enables Always-On Display manually may not be able to trust it staying on. A real, still-open gap this story's own message can't fully solve (it only explains the current state once, doesn't watch for it reverting).
+
+Also confirmed directly, with the app's own diagnostic logging watching raw sensor delivery across a real, timestamped screen-off/screen-on cycle: accelerometer samples kept arriving continuously and without gaps the entire time the screen was off, regardless of `ambient_enabled`'s state. This reconfirms line 11 above with harder evidence than before — screen/ambient state genuinely doesn't affect detection continuity on this device; it's purely a "does the glance numeral show" cosmetic gap, not a counting-correctness one.
+
 ## Technical notes
 Reference: `m4-01`'s story notes (the original finding and flagged gap), `PLAN.md` §6 (Wear OS device fragmentation risk).
 

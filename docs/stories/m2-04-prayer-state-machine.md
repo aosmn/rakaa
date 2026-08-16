@@ -141,11 +141,18 @@ the full root-cause writeup), not just re-tuned to keep the old artifact passing
 that used to confirm nothing; a genuine 2-window `OTHER` gap that correctly still ends a run;
 confirmation still requiring a real `SUJOOD` window even mid-tolerated-gap) plus the full
 existing suite, `GoldenTraceTest`'s complete 6-trace set (all pass, 0 false rakaat), and
-`CalibrationMatcherRealTraceTest`'s full-pipeline proof — all green. **On-device
-confirmation with a realistic prayer-paced session is still outstanding** — the fix was
-validated against a quick/brief-motion live test (correctly bridging the one hold that was
-long enough to matter) and against all offline golden data, but a full, deliberately-held
-real session hasn't been re-tested yet; flagged here rather than assumed.
+`CalibrationMatcherRealTraceTest`'s full-pipeline proof — all green.
+
+**Update (2026-08-16): on-device confirmation resolved, but not by this fix alone.** A
+real, realistic-paced full prayer session was still reported as counting zero sajdas
+after this fix shipped. Root-caused separately (see `m4-05`'s addendum): a missing
+`VIBRATE` manifest permission was crashing the session the instant the first sajda tried
+to fire a haptic tick, restarting from zero every time — a completely unrelated bug that
+happened to surface at the same time and looked, from the outside, exactly like this
+fix hadn't worked. Once the permission was added, a real full-length session counted
+correctly. This state machine's own fix was validated correctly the whole time (6/6 real
+golden traces, 0 false rakaat) — the live session failure was never actually this code's
+fault, a real example of two independent bugs compounding into one confusing symptom.
 
 ## Technical notes
 Reference: `PLAN.md` §3 `PrayerStateMachine`, §5 testing strategy row "State machine timing". This is the single most safety-critical component in the app — a wrong count directly contradicts the product's purpose.
