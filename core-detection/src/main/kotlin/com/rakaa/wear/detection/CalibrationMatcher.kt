@@ -2,10 +2,10 @@ package com.rakaa.wear.detection
 
 /**
  * PostureClassifier v1 (PLAN.md A4): cosine similarity to the user's recorded
- * sujood centroid, gated by a stillness check, with ruku and jalsa as negative
- * examples — a window that's more ruku-like or more jalsa-like than sujood-like
- * is never classified as sujood, even if it happens to clear the sujood
- * threshold too.
+ * sujood centroid, gated by a stillness check, with ruku, jalsa, and lean as
+ * negative examples — a window that's more ruku-like, jalsa-like, or
+ * lean-like than sujood-like is never classified as sujood, even if it
+ * happens to clear the sujood threshold too.
  *
  * The jalsa negative example exists because jalsa's wrist orientation sits
  * close enough to sujood's (for at least this wrist/strap) that some jalsa
@@ -13,6 +13,16 @@ package com.rakaa.wear.detection
  * flickers `SUJOOD` on and off mid-jalsa and corrupts `PrayerStateMachine`'s
  * pairing. Found and fixed during `m2-05`'s investigation; see m2-03's story
  * notes for the real-trace evidence and validation numbers.
+ *
+ * The lean negative example exists for the same reason, against a different
+ * posture: leaning forward while rising from the middle tashahhud briefly
+ * clears the sujood threshold too (it's a transition between sitting and
+ * standing, not jalsa or ruku), and — when the lean happens to hold just
+ * past the sustained-sujood threshold — gets confirmed as a false sajda,
+ * inflating the session's sajda count by one without affecting the rakaa
+ * count (see `PrayerStateMachine`'s pairing logic for why). Found from real
+ * user-reported "9 sajdas instead of 8" traces; see m2-03's story notes for
+ * the evidence and validation numbers.
  *
  * Thresholds are calibrated against real trace data (see m2-03's story notes for
  * the actual cross-trace similarity numbers that justified them), but from a
@@ -32,18 +42,22 @@ class CalibrationMatcher(
         val sujoodSimilarity = cosineSimilarity(features.meanGravity, profile.sujoodCentroid)
         val rukuSimilarity = cosineSimilarity(features.meanGravity, profile.rukuCentroid)
         val jalsaSimilarity = cosineSimilarity(features.meanGravity, profile.jalsaCentroid)
+        val leanSimilarity = cosineSimilarity(features.meanGravity, profile.leanCentroid)
         val rukuDominates = rukuSimilarity >= sujoodSimilarity && rukuSimilarity >= jalsaSimilarity
         val jalsaDominatesSujood = jalsaSimilarity >= sujoodSimilarity
+        val leanDominatesSujood = leanSimilarity >= sujoodSimilarity
 
         return when {
             rukuSimilarity >= MATCH_THRESHOLD && rukuDominates ->
                 PostureClassification(Posture.RUKU_LIKE, confidence = rukuSimilarity)
             jalsaSimilarity >= MATCH_THRESHOLD && jalsaDominatesSujood ->
                 PostureClassification(Posture.OTHER, confidence = jalsaSimilarity)
+            leanSimilarity >= MATCH_THRESHOLD && leanDominatesSujood ->
+                PostureClassification(Posture.OTHER, confidence = leanSimilarity)
             sujoodSimilarity >= MATCH_THRESHOLD ->
                 PostureClassification(Posture.SUJOOD, confidence = sujoodSimilarity)
             else -> {
-                val bestSimilarity = maxOf(sujoodSimilarity, rukuSimilarity, jalsaSimilarity)
+                val bestSimilarity = maxOf(sujoodSimilarity, rukuSimilarity, jalsaSimilarity, leanSimilarity)
                 PostureClassification(Posture.OTHER, confidence = bestSimilarity)
             }
         }

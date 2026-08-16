@@ -27,8 +27,31 @@ story notes, not duplicated here.
 - **DRY**: the full-pipeline-runner and the one calibration profile that exists (both previously private to `CalibrationMatcherRealTraceTest`) were extracted into a shared `PipelineTestSupport.kt` fixture (`buildGoldenCalibrationProfile()`, `runFullPipeline()`, `combinedFeatures()`), since `GoldenTraceTest` needed the identical wiring — avoids a second copy of pipeline-assembly code. `CalibrationMatcherRealTraceTest` was updated to call the shared functions; its own tests re-verified unchanged.
 - **Individual test cases (AC2)**: 3 `@Test` methods, one per committed trace, each named with the trace's prayer/ID so a failure is immediately attributable. Verified this is real, not just structural, by deliberately corrupting one trace's golden file (`RAKAA,4` → `RAKAA,5`) and confirming only that trace's test failed while the other two still passed — then restoring the file.
 - **CI (AC3)**: no new wiring needed, matching `m0-02`'s prediction — golden tests are ordinary JUnit tests already covered by `./gradlew test`, the exact command CI runs. Confirmed directly (not just by reading the workflow YAML): ran `./gradlew test` from the repo root and the golden suite executed and passed as part of the normal all-modules run. The corruption test above is the actual proof this blocks a regression, not an assumption.
-- **Accuracy reporting (AC4)**: a 4th test (`` `measured accuracy across the golden set meets the PLAN_md M2 exit criterion` ``) computes accuracy as correctly-detected-rakaat / true-rakaat *summed across the whole golden set* (not averaged per-trace pass/fail — a single trace is too small a sample to call "95% accurate" on its own), asserts it against the 95% target and asserts zero false rakaat, and prints a per-trace + total summary to test output. Currently: 100% accuracy, 0 false rakaat, 3/3 traces. Uses JUnit's `assertTrue` rather than Kotlin's `assert()` for this — the latter is a no-op unless the JVM runs with `-ea`, which is not something to rely on implicitly.
-- **Known scope caveat on AC2's wording**: "All M1-03 traces" is satisfied for the traces that exist *today* (3, all from one person) — `m1-03` itself is still incomplete (3/15, 1/3 people, one wrist, one strap fit; see its own story's progress notes). This harness is built to extend cleanly (drop in a new trace's 3 files + a golden events file, add one `@Test`), not to retroactively claim `m1-03`'s full eventual scope is covered.
+- **Accuracy reporting (AC4)**: a 4th test (`` `measured accuracy across the golden set meets the PLAN_md M2 exit criterion` ``) computes accuracy as correctly-detected-rakaat / true-rakaat *summed across the whole golden set* (not averaged per-trace pass/fail — a single trace is too small a sample to call "95% accurate" on its own), asserts it against the 95% target and asserts zero false rakaat, and prints a per-trace + total summary to test output. Currently: 100% accuracy, 0 false rakaat, 6/6 traces (updated 2026-08-16, see addendum). Uses JUnit's `assertTrue` rather than Kotlin's `assert()` for this — the latter is a no-op unless the JVM runs with `-ea`, which is not something to rely on implicitly.
+- **Known scope caveat on AC2's wording**: "All M1-03 traces" is satisfied for the traces that exist *today* — `m1-03` itself is still incomplete (see its own story's progress notes and `MANIFEST.md`). This harness is built to extend cleanly (drop in a new trace's 3 files + a golden events file, add one `@Test`), not to retroactively claim `m1-03`'s full eventual scope is covered.
+
+## Addendum (2026-08-16): extended to 3 more traces, exactly the way AC2 predicted
+
+`m2-03`'s lean-negative-example fix (see its own addendum) needed real golden
+coverage as a permanent regression guard, not just a one-off validation.
+`20260815_211142_643` and `20260815_211627_002` (the two traces the
+`leanCentroid` fix was derived from and cross-validated against) plus
+`20260815_212420_450` (a clean Isha trace, no fix-related history but
+useful diverse coverage — first LOOSE-strap data in the golden set) were
+added as 3 new golden files + 3 new `@Test` cases, using the exact same
+"run the real fixed pipeline once, hand-check against known ground truth
+before committing" process as the original 3 — no shortcuts taken just
+because the harness already existed. The accuracy-gate test's trace list
+was extended the same way. Confirms this story's own "built to extend
+cleanly" claim above with a real second instance, not just a design
+intention.
+
+Golden set now: 6 traces, still 1 person (alaa), 2 strap fits (SNUG and
+LOOSE), 4 prayer types (Dhuhr/Asr/Maghrib/Isha). The LEFT-wrist trace
+exists but produced zero detections against the current profile, so it
+isn't a golden trace — see `MANIFEST.md`'s finding. `m1-03`'s remaining
+diversity gaps (≥3 people, a working LEFT-wrist profile, a ruku-heavy
+prayer, sujood al-sahw) stay open.
 
 ## Technical notes
 Reference: `PLAN.md` §1 A3 ("golden-trace regression testing is the primary quality gate"), §4 M2 exit criterion.

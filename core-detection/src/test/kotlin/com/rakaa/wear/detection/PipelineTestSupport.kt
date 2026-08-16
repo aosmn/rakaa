@@ -5,9 +5,15 @@ import kotlinx.coroutines.flow.toList
 
 private const val CALIBRATION_TRACE = "20260815_172442_977_accel.csv" // Dhuhr
 
+// Maghrib, RIGHT/LOOSE -- the middle-tashahhud lean isn't present in the
+// original Dhuhr calibration trace, so this centroid comes from the trace
+// where it was actually found and confirmed (m2-03's story notes).
+private const val LEAN_TRACE = "20260815_211142_643_accel.csv"
+
 /**
  * The one [CalibrationProfile] that exists until the onboarding calibration
- * wizard (m5-01) is built — calibrated from real windows in the Dhuhr trace.
+ * wizard (m5-01) is built — calibrated from real windows in the Dhuhr trace
+ * (plus [LEAN_TRACE] for [CalibrationProfile.leanCentroid], see above).
  * Shared by [CalibrationMatcherRealTraceTest] and [GoldenTraceTest] so this
  * (and the specific window boundaries) exists in exactly one place. See
  * m2-03's story notes for why these particular windows were chosen and the
@@ -17,10 +23,12 @@ suspend fun buildGoldenCalibrationProfile(): CalibrationProfile {
     val sujoodWindow = combinedFeatures(CALIBRATION_TRACE, 39.0, 41.0)
     val rukuWindow = combinedFeatures(CALIBRATION_TRACE, 33.6, 34.3)
     val jalsaWindow = combinedFeatures(CALIBRATION_TRACE, 154.0, 155.0)
+    val leanWindow = combinedFeatures(LEAN_TRACE, 153.5, 155.0)
     return CalibrationProfile(
         sujoodCentroid = sujoodWindow.meanGravity.toOrientation(),
         rukuCentroid = rukuWindow.meanGravity.toOrientation(),
         jalsaCentroid = jalsaWindow.meanGravity.toOrientation(),
+        leanCentroid = leanWindow.meanGravity.toOrientation(),
         stillnessVarianceThreshold = 0.01,
     )
 }

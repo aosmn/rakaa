@@ -12,7 +12,7 @@ Labels are generated offline from the accel signal + prayer structure per trace,
 | 20260815_210549_998 | alaa | LEFT | SNUG | MAGHRIB | 326.5s (~5.4 min) | no |
 | 20260815_211142_643 | alaa | RIGHT | LOOSE | MAGHRIB | 303.0s (~5.1 min) | yes |
 | 20260815_211627_002 | alaa | RIGHT | LOOSE | MAGHRIB | 223.3s (~3.7 min) | yes |
-| 20260815_212420_450 | alaa | RIGHT | LOOSE | ISHA | 363.5s (~6.1 min) | no |
+| 20260815_212420_450 | alaa | RIGHT | LOOSE | ISHA | 363.5s (~6.1 min) | yes |
 | 20260816_060455_311 | alaa | RIGHT | SNUG | FAJR | 212.9s (~3.5 min) | no |
 | 20260816_060918_095 | alaa | RIGHT | SNUG | FAJR | 237.4s (~4.0 min) | no |
 | 20260816_061236_006 | alaa | RIGHT | SNUG | FAJR | 177.1s (~3.0 min) | no |
@@ -20,7 +20,7 @@ Labels are generated offline from the accel signal + prayer structure per trace,
 
 ## Progress against m1-03's acceptance criteria
 
-- **≥15 labeled traces**: 11 collected, 5 labeled (2 of the new ones gained golden files as part of the tashahhud-lean fix below; see `m2-03`'s story notes). 4 more traces, 10 more labels still needed.
+- **≥15 labeled traces**: 11 collected, 6 labeled (3 of the new ones gained golden files as part of the tashahhud-lean fix below; see `m2-03`'s story notes). 4 more traces, 9 more labels still needed.
 - **≥3 distinct people**: still 1 (alaa). 2 more people needed.
 - **Both wrists represented**: LEFT now represented for the first time (`20260815_210549_998`) — see the finding below. Still only one LEFT-wrist trace.
 - **Deliberately loose strap**: LOOSE now represented for the first time (3 traces: the two Maghrib + the Isha above).

@@ -22,6 +22,7 @@ class DetectionPipelineTest {
             sujoodCentroid = Orientation(0.8, -0.4, 0.4),
             rukuCentroid = Orientation(0.8, 0.1, -0.6),
             jalsaCentroid = Orientation(0.5, -0.5, 0.7),
+            leanCentroid = Orientation(0.9, -0.3, -0.1),
             stillnessVarianceThreshold = 0.01,
         )
 

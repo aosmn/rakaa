@@ -19,5 +19,6 @@ data class CalibrationProfile(
     val sujoodCentroid: Orientation,
     val rukuCentroid: Orientation,
     val jalsaCentroid: Orientation,
+    val leanCentroid: Orientation,
     val stillnessVarianceThreshold: Double,
 )

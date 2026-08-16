@@ -9,6 +9,7 @@ class CalibrationMatcherTest {
             sujoodCentroid = Orientation(0.8, -0.4, 0.4),
             rukuCentroid = Orientation(0.8, 0.1, -0.6),
             jalsaCentroid = Orientation(0.5, -0.5, 0.7),
+            leanCentroid = Orientation(0.9, -0.3, -0.1),
             stillnessVarianceThreshold = 0.01,
         )
     private val matcher = CalibrationMatcher(profile)
@@ -63,6 +64,18 @@ class CalibrationMatcherTest {
         // but jalsa's is higher, so this must fall through to OTHER rather than SUJOOD --
         // exactly the real-world flicker (m2-05's investigation) this guard exists for.
         val result = matcher.classify(window(x = 0.6433, y = -0.4761, z = 0.5996, variance = 0.001))
+
+        assertEquals(Posture.OTHER, result.posture)
+    }
+
+    @Test
+    fun `lean is a negative example -- a window closer to lean than sujood never becomes SUJOOD`() {
+        // A 30% sujood / 70% lean blend of the two (normalized) centroids: sim_sujood
+        // (~0.881, verified by hand) clears MATCH_THRESHOLD, but sim_lean (~0.913) is
+        // higher, so this must fall through to OTHER rather than SUJOOD -- exactly the
+        // real-world "leaning forward to rise from the middle tashahhud" false sajda
+        // this guard exists for (see m2-03's story notes).
+        val result = matcher.classify(window(x = 0.9054, y = -0.3426, z = 0.0491, variance = 0.001))
 
         assertEquals(Posture.OTHER, result.posture)
     }
