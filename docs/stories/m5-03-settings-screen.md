@@ -82,7 +82,12 @@ full detail):
 
 **Verification:** `:app:testDebugUnitTest` (including `SessionServiceTest`,
 Robolectric, confirming the new `SettingsRepository` injection), `detekt`,
-`ktlintCheck`, and `:app:assembleDebug`/`:app:assembleRelease` all pass. Not
-yet verified: on-device look/feel of the Settings screen, and that the
-haptics-latency mode switch is actually felt as a real difference on the
-watch — both need a manual pass.
+`ktlintCheck`, and `:app:assembleDebug`/`:app:assembleRelease` all pass.
+On-device: user-confirmed working (2026-08-16) — chips cycle correctly,
+re-run-calibration navigates into the wizard, and real usage over several
+live prayer sessions surfaced two real follow-ups, both addressed separately:
+a false-sajda field report (led to adding debug-only detection diagnostic
+logging, since none existed) and haptic-tap-duration tuning (rakaa-count tap
+lengthened after real feedback that rakaa 1 read too close to the sajda
+tick) — see their own commits, not re-litigated here since neither is
+specific to this story's own 3 ACs.
