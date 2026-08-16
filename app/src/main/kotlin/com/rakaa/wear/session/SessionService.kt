@@ -22,6 +22,9 @@ import com.rakaa.wear.detection.DetectionPipeline
 import com.rakaa.wear.detection.PrayerType
 import com.rakaa.wear.detection.defaultCalibrationProfile
 import com.rakaa.wear.dnd.DndController
+import com.rakaa.wear.haptics.HapticsController
+import com.rakaa.wear.haptics.VibratorAccess
+import com.rakaa.wear.haptics.defaultHapticsSettings
 import com.rakaa.wear.sensors.SensorPipeline
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
@@ -36,14 +39,14 @@ import javax.inject.Inject
 /**
  * Foreground service owning a live prayer session: wires [SensorPipeline] into
  * the real [DetectionPipeline] and forwards emitted events to [SessionRepository]
- * (`PLAN.md` §3), and saves/sets/restores Do Not Disturb around the session via
- * [DndController] (m3-02). Started via intent from tile/UI (the tile itself is
- * m5-05; the intent contract here is deliberately minimal — just enough for
- * m3-03 to build the real Start screen against).
+ * (`PLAN.md` §3), saves/sets/restores Do Not Disturb via [DndController] (m3-02),
+ * and drives [HapticsController] (m4-05). Started via intent from tile/UI (the
+ * tile itself is m5-05; the intent contract here is deliberately minimal — just
+ * enough for m3-03 to build the real Start screen against).
  *
- * Deliberately thin otherwise: haptics (m4-05) and the step-detector/button/
- * timeout session-end triggers (m4-04) are separate stories layered onto this
- * same service later, not built here.
+ * Deliberately thin otherwise: the step-detector/button/timeout session-end
+ * triggers (m4-04) are a separate story layered onto this same service later,
+ * not built here.
  */
 @AndroidEntryPoint
 class SessionService : Service() {
@@ -55,6 +58,9 @@ class SessionService : Service() {
 
     @Inject
     lateinit var dndController: DndController
+
+    @Inject
+    lateinit var vibratorAccess: VibratorAccess
 
     private val scope = CoroutineScope(SupervisorJob())
     private var collectJob: Job? = null
@@ -78,9 +84,16 @@ class SessionService : Service() {
 
             val pipeline = DetectionPipeline(CalibrationMatcher(defaultCalibrationProfile), prayerType)
             val samples = sensorPipeline.accelSamples(maxReportLatencyUs = HAPTICS_LATENCY_US)
+            // m4-05: hardcoded, all-off HapticsSettings until m5-03's Settings screen
+            // exists to let a user actually change them -- same interim-scaffolding
+            // pattern defaultCalibrationProfile already established for m5-01.
+            val hapticsController = HapticsController(vibratorAccess, defaultHapticsSettings, prayerType, scope)
             collectJob =
                 scope.launch {
-                    pipeline.process(samples).collect { event -> sessionRepository.onEvent(event) }
+                    pipeline.process(samples).collect { event ->
+                        sessionRepository.onEvent(event)
+                        hapticsController.onEvent(event)
+                    }
                 }
         }
         return START_STICKY
@@ -239,9 +252,13 @@ class SessionService : Service() {
         // 60-90 min range (DESIGN-WEAROS.md), never the expected release path.
         private const val MAX_SESSION_DURATION_MS = 2 * 60 * 60 * 1000L
 
-        // Haptics are m4-05, not built yet, but A7's latency choice is keyed to
-        // whether haptics are enabled -- unbatched is the correct default until
-        // that story exists, matching SensorPipeline's own default.
+        // A7: unbatched is required once haptics are enabled (taps must land during
+        // the rise from sajda), but not otherwise (the ambient numeral tolerates lag,
+        // per A7's own 2s-batching-when-off guidance). Hardcoded to unbatched
+        // unconditionally for now, matching HapticsController's own hardcoded
+        // all-off defaultHapticsSettings (m4-05) -- correct today since haptics are
+        // always off, but dynamic latency selection keyed to live settings is
+        // m5-03's job once real toggles exist, not wired here.
         private const val HAPTICS_LATENCY_US = SensorPipeline.UNBATCHED
     }
 }
