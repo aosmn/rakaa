@@ -41,7 +41,7 @@ _Started ahead of `m1-04`'s formal go/no-go closing, by explicit decision — se
 - [m5-03-settings-screen.md](m5-03-settings-screen.md) — Settings screen
 - [m5-04-history-screen.md](m5-04-history-screen.md) — Session history
 - [m5-05-tile.md](m5-05-tile.md) — Quick-start tile with time-of-day default
-- [x] [m5-06-activity-recognition-permission.md](m5-06-activity-recognition-permission.md) — Request `ACTIVITY_RECOGNITION` before starting a session (jumped the queue: found on-device during `m4-01` testing that the `dataSync` FGS fallback has a shared 6h/24h budget that can silently kill a real session once exhausted — see story for evidence; `StartScreen` now requests the permission opportunistically before navigating to Session, no `SessionService` changes needed; not yet verified on-device)
+- [x] [m5-06-activity-recognition-permission.md](m5-06-activity-recognition-permission.md) — Request `ACTIVITY_RECOGNITION` before starting a session (jumped the queue: found on-device during `m4-01` testing that the `dataSync` FGS fallback has a shared 6h/24h budget that can silently kill a real session once exhausted — see story for evidence; `StartScreen` now requests the permission opportunistically before navigating to Session, no `SessionService` changes needed; verified on-device — session now survives screen dimming instead of being killed)
 
 ## Epic M6 — Beta & polish
 - [m6-01-battery-bench.md](m6-01-battery-bench.md) — Battery benchmarking & optimization
