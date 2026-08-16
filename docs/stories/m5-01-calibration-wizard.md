@@ -36,7 +36,8 @@ one actually worked, and no explicit nudge for what to do next ("stand up, then 
 when ready"). Real user feedback after trying the wizard end to end: it would read better
 with a brief success confirmation and an explicit prompt forward between stages, rather
 than a silent jump straight to "Ready" on the new stage. Deliberately not built now —
-flagged here as a real, scoped UI polish item for a future pass, not forgotten.
+tracked as its own story, [m5-08-onboarding-step-feedback.md](m5-08-onboarding-step-feedback.md),
+rather than fixed inline here.
 
 ## Technical notes
 Reference: `DESIGN-WEAROS.md` §1 "Onboarding & calibration" (design doc for the phone app — the wrist calibration flow described in `DESIGN-WEAROS.md` §1 is the direct analog), `PLAN.md` §4 M5.
