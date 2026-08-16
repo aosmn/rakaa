@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -53,9 +55,14 @@ import com.rakaa.wear.session.SessionViewModel
  * hardware stem button never reaches `MainActivity.onKeyDown` at all, it's
  * intercepted as a system back-gesture first). Long-press only, not a tap —
  * filters brief incidental sujood/mat contact; a plain tap in that zone is
- * recognized and silently does nothing. No visual indicator, matching this
- * screen's already-established minimal/invisible-UI posture — a known,
- * deliberate discoverability trade-off, not glossed over.
+ * recognized and silently does nothing. Marked with [ManualEndZoneIndicator],
+ * a faint static bar dimmer than the numeral itself — a real user found the
+ * zone genuinely undiscoverable with no mark at all, so a minimal affordance
+ * won out over the fully-invisible posture other elements on this screen use.
+ * Present in both ambient and interactive mode, same as the zone itself; its
+ * static position/low luminance carries the same burn-in profile the
+ * (already static, already dim) ambient numeral itself already carries — not
+ * a new class of risk.
  *
  * Ambient handling (m4-01) uses `androidx.wear.compose.foundation`'s
  * [rememberAmbientModeManager]/[AmbientMode], not the `AmbientLifecycleObserver`
@@ -133,11 +140,41 @@ fun SessionScreen(
                     .pointerInput(Unit) {
                         detectTapGestures(onLongPress = { viewModel.triggerManualEnd() })
                     },
-        )
+            contentAlignment = Alignment.BottomCenter,
+        ) {
+            ManualEndZoneIndicator()
+        }
     }
 }
 
 private val ManualEndZoneHeight = 32.dp
+
+/**
+ * The bottom-edge fallback zone's only visual trace: a short, faint,
+ * static bar — deliberately dimmer than [AmbientDimColor] (which draws the
+ * numeral, the screen's one actual piece of content) so it reads as a
+ * secondary affordance, not competing for attention. Decoration only, no
+ * `pointerInput` of its own — the zone `Box` it sits inside already owns
+ * hit-testing for the whole strip.
+ */
+@Composable
+private fun ManualEndZoneIndicator() {
+    Box(
+        modifier =
+            Modifier
+                .padding(bottom = ManualEndZoneIndicatorBottomPadding)
+                .width(ManualEndZoneIndicatorWidth)
+                .height(ManualEndZoneIndicatorThickness)
+                .background(ManualEndZoneIndicatorColor),
+    )
+}
+
+private val ManualEndZoneIndicatorBottomPadding = 6.dp
+private val ManualEndZoneIndicatorWidth = 20.dp
+private val ManualEndZoneIndicatorThickness = 2.dp
+
+@Suppress("MagicNumber") // A single deliberately-faint gray value, dimmer than AmbientDimColor on purpose.
+private val ManualEndZoneIndicatorColor = Color(0xFF3A3A3A)
 
 /**
  * Swallows every pointer event at [PointerEventPass.Initial] -- on the way
