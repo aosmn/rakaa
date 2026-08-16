@@ -1,63 +1,67 @@
 # Rakaa for Wear OS — Handoff
 
-_Last updated: 2026-08-15_
+_Last updated: 2026-08-16_
 
 A Wear OS app that counts sajdas/rakaas from wrist motion during prayer, silences the watch, and stays invisible until the worshipper needs to glance at it. Full product/architecture context: [docs/DESIGN.md](docs/DESIGN.md), [docs/DESIGN-WEAROS.md](docs/DESIGN-WEAROS.md), [docs/PLAN.md](docs/PLAN.md). Backlog: [docs/stories/README.md](docs/stories/README.md).
 
 ## Where things stand
 
-**Epic M0 (Scaffold) is done. Epic M1 (sensor spike & trace recorder — the go/no-go gate for the whole project) is 2/4 stories in, and now blocked on a human task, not a coding task.**
+**Epics M0–M4 are done. M5 (onboarding, calibration & surfaces) is in progress: 3/8 stories done, the rest either open or blocked. Working tree is clean — everything through `m5-03` is committed.**
+
+| Epic | Status |
+|---|---|
+| M0 — Scaffold | ✅ done |
+| M1 — Sensor spike & trace recorder | mostly done; `m1-03` (≥15 diverse traces) still short — 13/15 traces, 1 person, no ruku-heavy/genuine-sahw trace, no left wrist; `m1-04` (formal go/no-go) not formally closed but superseded in practice — M2 already shipped and hit its own accuracy gate |
+| M2 — Detection core | ✅ done — 100% accuracy / 0 false rakaat on the 12-trace golden set (single person/wrist/strap; diverse re-validation still owed, tracked under `m1-03`/`m6-06`) |
+| M3 — Live session vertical slice | ✅ done |
+| M4 — In-prayer hardening | ✅ done |
+| M5 — Onboarding, calibration & surfaces | in progress — see below |
+| M6 — Beta & polish | not started |
+
+### M5 detail
 
 | Story | Status |
 |---|---|
-| m0-01 Gradle scaffold | ✅ done, committed |
-| m0-02 CI pipeline | ✅ done, committed (workflow untested on GitHub — no push yet) |
-| m0-03 Compose nav shell | ✅ done, committed — verified on real Galaxy Watch |
-| m1-01 Accelerometer pipeline | ✅ done, committed — verified on real watch (49.8 Hz measured vs 50 Hz target) |
-| m1-02 Trace recorder | ✅ implemented and verified end-to-end on real watch — **not yet committed** (see below) |
-| m1-03 Collect ≥15 traces | ⏳ **next — needs a human doing real recordings, see below** |
-| m1-04 Go/no-go analysis | blocked on m1-03 |
-| M2 onward | blocked on m1-04's go decision |
+| m5-01 calibration wizard | ✅ done, committed — not yet verified on-device |
+| m5-02 DND onboarding deep-link | ⬜ open |
+| m5-03 Settings screen | ✅ done, committed (`9ea901a`) — **currently being verified on-device, see below** |
+| m5-04 history screen | ⬜ open |
+| m5-05 quick-start tile | ⬜ open |
+| m5-06 ACTIVITY_RECOGNITION permission | ✅ done, committed — verified on-device |
+| m5-07 ambient sajda dots + dimness | ⬜ open, blocked on `m5-03` (now unblocked) |
+| m5-08 onboarding step feedback | ⬜ open |
 
-## ⚠️ Uncommitted work
+## 🔴 Live right now
 
-`m1-02`'s implementation is done and verified but sitting uncommitted in the working tree (`git status` shows modified/new files under `app/src/debug`, `app/src/release`, `app/src/testDebug`, plus nav/catalog changes). Commit it before doing anything else — say "commit current progress" and it'll be staged and committed the same way every prior story was.
+`m5-03`'s Settings screen (haptic-mode chip, sajda-tick toggle, inactivity-timeout preset, ambient-dimness preset, re-run-calibration entry point) is installed on the paired Galaxy Watch (SM-R900) and **the user is praying with it right now** to confirm it actually works end-to-end on-device. Automated tests, detekt/ktlint, and both build variants are all green — the only open question is on-device behavior (screen look/feel, whether the batched-vs-unbatched haptic latency switch is actually felt as a real difference).
 
-Local `main` is also 2 commits ahead of `origin/main` (nothing has been pushed since the initial `git remote add`). Push whenever you're ready; nothing depends on it yet except that CI (`m0-02`) has never actually run.
+**Next action once the user reports back:** if it works, tick the "verified on-device" caveat in `m5-03`'s story notes and `docs/stories/README.md`; if something's off, debug from there (pull logs via `adb logcat` — this project's established pattern for on-device investigation, see e.g. `m4-05`'s VIBRATE-permission finding).
 
 ## What's built so far
 
-- **Project skeleton**: 3-module Gradle project (`core-detection` pure Kotlin, `core-data` Android library, `app` Android app), Hilt DI, detekt + ktlint, GitHub Actions CI config.
-- **Compose for Wear OS nav shell**: `MainActivity` → `RakaaNavHost` with all 6 screens from the design (Start, Session, Summary, History, Settings, Onboarding) as placeholders, verified installing and navigating on a real Galaxy Watch.
-- **`SensorPipeline`**: wraps the accelerometer as a `Flow<AccelSample>` at 50 Hz, verified against real hardware.
-- **Trace recorder** (debug-build-only, structurally absent from release — verified by inspecting the compiled release APK's class list): records accel + tap-to-label sajda events + wrist/strap metadata, exports CSV via `adb pull`. Full record→label→stop→pull→inspect flow verified on the real watch.
+- **Detection core** (`core-detection`, pure Kotlin, no Android): `SensorPipeline` → `GravityEstimator` → `WindowFeatureExtractor` → `CalibrationMatcher` (posture classifier) → `PrayerStateMachine` (rakaa/sajda counting), wired together by `DetectionPipeline`. 100% accuracy / 0 false rakaat on a 12-trace golden regression suite.
+- **Live session** (`app`): foreground `SessionService` with wake lock, DND save/set/restore (persisted before change, restored in `finally`), Start → Session → Summary flow, ambient mode with dimmed numeral, touch lock + swipe-dismiss block during a session, walk-away/button/timeout session ending (plus an on-screen bottom-edge long-press fallback since the hardware stem button never reaches the app on this OEM), Ongoing Activity notification pin.
+- **Haptics** (`HapticsController`): sajda tick, rakaa-count pulse, final-rakaa cue — real `Vibrator` API, confirmed distinguishable on-device after fixing a missing `VIBRATE` permission that had been silently crashing every session that ever actually vibrated.
+- **Calibration wizard** (`m5-01`): practice sujood/ruku capture → averaged profile → persisted via `core-data` DataStore, used by `SessionService` when present, falling back to the shared default otherwise.
+- **Settings** (`m5-03`, just landed): the screen described above, persisted via a new `SettingsProto`/`SettingsRepository`; also closed a known gap from `m4-05` (sensor batching latency now actually switches based on whether haptics are on) and made the inactivity timeout configurable end-to-end.
+- **Golden-trace regression suite**: 12 real recorded prayer traces (1 person, both-ish conditions on right wrist), each asserted against a hand-verified exact event sequence — the project's real safety net against detection-pipeline regressions.
+
+## Known open gaps (not blocking, but real)
+
+- **Left wrist**: currently detects zero sajdas — `m2-03`'s addendum, fix tracked as `m6-07`, deliberately sequenced last pending more left-wrist data.
+- **AOD (Always-On Display)**: can't be force-enabled by the app (no permission for that); `m4-06` detects it being off and explains once, but a real device quirk (Samsung power management reverting even an `adb`-level override) means this stays a cosmetic gap, not a counting-correctness one.
+- **`m1-03` diverse data collection** is still short (1 person, 1 wrist, 1 strap fit) — everything built on top of it (all of M2 onward) is accepted risk pending more real-world traces, per the user's own explicit earlier decision.
+- **Nothing has been pushed to `origin/main`** — local `main` is 53 commits ahead of `origin/main`. CI (`m0-02`) has never actually run against real pushes.
 
 ## Environment notes (for picking this up on a different machine)
 
 - JDK 17 via asdf (`.tool-versions` in repo root), not the machine's global JDK.
-- `compileSdk`/`targetSdk` pinned to **36**, not the newest installed platform — several dependency versions (Compose BOM, lifecycle, hilt-navigation-compose) required stepping down from their absolute-latest release because those needed `compileSdk 37`, which isn't an installable platform anywhere yet. Versions in `gradle/libs.versions.toml` are the ones that actually resolve and build; don't casually bump to "latest" without checking this.
-- A Samsung Galaxy Watch (SM-R900) has been paired over Wi-Fi debugging in prior sessions (`adb pair`/`adb connect`). If it's a new session or the pairing expired, `adb devices` will show nothing connected — re-pair via the watch's Developer Options → Wireless debugging.
-- No `sdkmanager`/`avdmanager`/Wear system image exists on this machine — there's no way to spin up a Wear emulator here; all "on-device" verification so far has used the real paired watch.
-
-## Next step: m1-03 — needs a human, not code
-
-This is real-world data collection, detailed in [docs/stories/m1-03-collect-labeled-traces.md](docs/stories/m1-03-collect-labeled-traces.md):
-
-- **≥15 recorded prayer sessions**, using the trace recorder built in `m1-02`
-- **≥3 different people**
-- **Both wrists** represented across the set
-- **Some sessions with a deliberately loose strap** (worst-case signal)
-- **At least one ruku-heavy prayer** (negative-example separation) and **one with sujood al-sahw or extra sajdas**
-- All traces committed to `core-detection/src/test/resources/traces/`
-
-How to record one: open Rakaa on the watch → scroll to **TraceRecorder** → set wrist/strap → **Start recording** → pray, tapping **Label sajda** at each sajda → **Stop & save** → `adb pull /sdcard/Android/data/com.rakaa.wear/files/traces/`.
-
-Once traces exist (from you and/or other testers), hand them over and the mechanical part — organizing and committing them into `core-detection/src/test/resources/traces/` — can be done in a session.
-
-## Why this gates everything else
-
-`m1-04` (the next story after this) is the actual go/no-go checkpoint: an offline analysis of whether sujood is separable from ruku/qiyam/jalsa in the real recorded data. If it isn't separable with the planned approach, the detection strategy needs rethinking *before* any of `M2` (the real detection pipeline) gets built. Nothing in `M2` onward should start until `m1-04` reaches a "go" decision.
+- `compileSdk`/`targetSdk` pinned to **36** — several dependency versions needed stepping down from absolute-latest because those required `compileSdk 37`, not installable anywhere yet. Don't casually bump without checking `gradle/libs.versions.toml` still resolves.
+- A Samsung Galaxy Watch (SM-R900) is paired over Wi-Fi debugging (`adb devices -l` should show `adb-RFAT73J3KNP-...`). If it's a new session or the pairing expired, re-pair via the watch's Developer Options → Wireless debugging.
+- No `sdkmanager`/`avdmanager`/Wear system image on this machine — no Wear emulator; all on-device verification uses the real paired watch.
 
 ## How to resume implementation work
 
-Each story in `docs/stories/` is self-contained. To pick one up: `/implement-story <story-id>` (e.g. `/implement-story m1-04-cluster-analysis-gate`). The skill definition is at `.claude/skills/implement-story/SKILL.md` — it reads the story, checks dependencies, writes tested code respecting the module boundaries in `PLAN.md`, and closes the loop by ticking boxes in the story file and `docs/stories/README.md`.
+Each story in `docs/stories/` is self-contained. To pick one up: `/implement-story <story-id>` (e.g. `/implement-story m5-04-history-screen`). The skill definition is at `.claude/skills/implement-story/SKILL.md` — it reads the story, checks dependencies, writes tested code respecting the module boundaries in `PLAN.md`, and closes the loop by ticking boxes in the story file and `docs/stories/README.md`.
+
+Reasonable next picks once `m5-03` is confirmed on-device: `m5-07` (ambient sajda dots + dimness, now unblocked), `m5-04` (history screen), or `m5-02`/`m5-05`/`m5-08` — all independent, open, unblocked.
