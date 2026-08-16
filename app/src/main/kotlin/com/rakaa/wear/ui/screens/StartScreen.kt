@@ -9,6 +9,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -159,6 +160,7 @@ fun StartScreen(
                 onClick = { requestSessionStart(prayerType) },
                 label = { Text(text = prayerType.displayName()) },
                 colors = ChipDefaults.primaryChipColors(),
+                modifier = Modifier.fillMaxWidth(),
             )
         }
         items(navigableFromStart) { destination ->
@@ -166,6 +168,7 @@ fun StartScreen(
                 onClick = { onNavigate(destination) },
                 label = { Text(text = destination.name) },
                 colors = ChipDefaults.secondaryChipColors(),
+                modifier = Modifier.fillMaxWidth(),
             )
         }
     }
@@ -185,8 +188,18 @@ private fun SessionPermissionsRationaleDialog(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text(text = "Activity and notification permissions help your session run reliably and stay visible.")
-            Chip(onClick = onGrant, label = { Text(text = "Grant") }, colors = ChipDefaults.primaryChipColors())
-            Chip(onClick = onSkip, label = { Text(text = "Not now") }, colors = ChipDefaults.secondaryChipColors())
+            Chip(
+                onClick = onGrant,
+                label = { Text(text = "Grant") },
+                colors = ChipDefaults.primaryChipColors(),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Chip(
+                onClick = onSkip,
+                label = { Text(text = "Not now") },
+                colors = ChipDefaults.secondaryChipColors(),
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
     }
 }
@@ -212,7 +225,12 @@ private fun AodNoticeDialog(
                     "Always-on display is off, so the glance numeral won't show during prayer. " +
                         "Turn it on from Settings → Display if you'd like it.",
             )
-            Chip(onClick = onDismiss, label = { Text(text = "Got it") }, colors = ChipDefaults.primaryChipColors())
+            Chip(
+                onClick = onDismiss,
+                label = { Text(text = "Got it") },
+                colors = ChipDefaults.primaryChipColors(),
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
     }
 }

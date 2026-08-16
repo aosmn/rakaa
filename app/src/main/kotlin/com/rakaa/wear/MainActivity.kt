@@ -7,6 +7,7 @@ import androidx.activity.compose.setContent
 import com.google.android.horologist.compose.layout.AppScaffold
 import com.rakaa.wear.navigation.RakaaNavHost
 import com.rakaa.wear.session.SessionButtonSignal
+import com.rakaa.wear.ui.theme.RakaaTheme
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 
@@ -18,8 +19,10 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
-            AppScaffold {
-                RakaaNavHost()
+            RakaaTheme {
+                AppScaffold {
+                    RakaaNavHost()
+                }
             }
         }
     }
