@@ -12,12 +12,12 @@ Confirmed with the user, ahead of writing this story:
 - `DESIGN-WEAROS.md` §2 updated already to reflect this decision (not deferred until implementation, since it's a confirmed product decision, not speculative).
 
 ## Acceptance criteria
-- [ ] Ambient composable (`SessionScreen.kt`'s `AmbientSessionContent`, from `m4-01`) gains two small dots below the numeral, reading `sajdaCount`'s position within the current rakaa (0/1/2, resetting on `RakaaCompleted` — derive from existing `SessionState.Running` fields, not a new one, unless none currently expose it)
-- [ ] Dots are static (no animation, per the ambient screen's existing "no animation" rule) and low-luminance like the numeral, not full brightness
-- [ ] Numeral (and dot) dimness reads from a persisted setting instead of the current hardcoded `AmbientDimColor`
-- [ ] Setting is adjustable from the Settings screen (`m5-03`) — a small addition to that story's scope, not a new screen
-- [ ] Persisted via `core-data` (Proto DataStore, matching `DndController`'s established pattern from `m3-02`) so the choice survives app restarts
-- [ ] Sensible default matches today's hardcoded value (`0xFF666666`) if no preference has been set yet
+- [x] Ambient composable (`SessionScreen.kt`'s `AmbientSessionContent`, from `m4-01`) gains two small dots below the numeral, reading `sajdaCount`'s position within the current rakaa (0/1/2, resetting on `RakaaCompleted` — derive from existing `SessionState.Running` fields, not a new one, unless none currently expose it)
+- [x] Dots are static (no animation, per the ambient screen's existing "no animation" rule) and low-luminance like the numeral, not full brightness
+- [x] Numeral (and dot) dimness reads from a persisted setting instead of the current hardcoded `AmbientDimColor`
+- [x] Setting is adjustable from the Settings screen (`m5-03`) — a small addition to that story's scope, not a new screen
+- [x] Persisted via `core-data` (Proto DataStore, matching `DndController`'s established pattern from `m3-02`) so the choice survives app restarts
+- [x] Sensible default matches today's hardcoded value (`0xFF666666`) if no preference has been set yet
 
 ## Technical notes
 Reference: `DESIGN-WEAROS.md` §2 (updated), `m4-01`'s `AmbientSessionContent` (what this extends), `m3-02`'s `DndController`/Proto DataStore pattern (what the persistence should mirror), `m5-03`'s Settings screen (where the control lives).
@@ -25,4 +25,74 @@ Reference: `DESIGN-WEAROS.md` §2 (updated), `m4-01`'s `AmbientSessionContent` (
 Whether `SessionState.Running` already carries enough to derive "sajdas in the current rakaa" or needs a new field is an open implementation question for whoever picks this up — check `SessionRepository`/`SessionState` (`m3-01`) first rather than assuming.
 
 ## Dependencies
-Blocked by: m4-01-ambient-mode.md (complete), m5-03-settings-screen.md (not started — this story cannot begin until the Settings screen exists to host the dimness control)
+Blocked by: m4-01-ambient-mode.md (complete), m5-03-settings-screen.md (complete)
+
+## Implementation notes (2026-08-16)
+
+**Persistence and Settings-screen control were already done.** `m5-03`
+landed `SettingsProto.ambient_numeral_dim_gray`, `SettingsRepository`'s
+zero-resolves-to-`AppSettings.DEFAULT_AMBIENT_DIM_GRAY` (`0x66`, matching
+today's hardcoded `0xFF666666` exactly) logic, and the Settings screen's
+"Dimness" chip (`SettingsViewModel.cycleAmbientDimness()`, cycling
+dim/medium/bright presets) as deliberate added scope for this story — its
+own doc comment says so explicitly. This story's real remaining work was
+making the ambient screen actually *read* that persisted value, plus the
+dots.
+
+**`sajdasInCurrentRakaa` is a derived property, not a new field** —
+`SessionState.Running.sajdasInCurrentRakaa = sajdaCount - rakaaCount * 2`.
+`SessionRepository.onEvent` already keeps `sajdaCount` (running total) and
+`rakaaCount` (completed pairs) in exact lockstep with `PrayerStateMachine`'s
+own internal `sajdasInCurrentPair` counter, so this arithmetic can never go
+negative or exceed 2 — verified both by reasoning through the state
+machine's own synchronous event-pairing and by a dedicated
+`SessionStateTest` covering the boundary cases (fresh rakaa, mid-pair,
+the instant `rakaaCount` catches up, and a trailing extra sajda beyond a
+prayer's expected total).
+
+**Dots are texture-differentiated by alpha, not shape** — filled = the dim
+color at full alpha, empty = the same color at 25% alpha. No animation, no
+outline/border composable. Mirrors the haptics side's own "same signal,
+different intensity" approach (`HapticsController`'s faint/short vs
+firm/longer) rather than introducing a second visual language for
+on/off state.
+
+**`SessionViewModel.ambientDimGray`** wires `SettingsRepository.settings`
+through via `SharingStarted.Eagerly` — matching `SettingsViewModel`'s own
+established reasoning (see that class's doc comment) even though this
+value is only ever read for display here, not to compute a "next" value;
+Eagerly is the already-proven-safe choice, not worth re-litigating whether
+`WhileSubscribed` would also be fine for a screen that's always collecting.
+
+**Real test-flakiness finding, distinct from `m5-03`'s three**: adding a
+real `SettingsRepository`-backed coroutine to `SessionViewModel` for the
+first time exposed a *fourth* async-testing hazard, in `SessionViewModelTest`
+specifically (Robolectric-based, adjacent to `SessionServiceTest`).
+Confirmed via a real failing run, not assumed:
+1. `SessionViewModelTest` never cancelled a constructed `SessionViewModel`'s
+   `viewModelScope` at all before this story — harmless as long as the only
+   thing a leaked collector watched was `SessionRepository`'s in-memory,
+   never-torn-down `StateFlow`. Once `ambientDimGray` added a real
+   DataStore-backed collector, a leaked `viewModelScope` outliving its own
+   test method and reacting to `settingsDataStoreScope` getting cancelled in
+   `tearDown` started throwing asynchronously into *later* tests. Fixed by
+   tracking every constructed `SessionViewModel` and cancelling each one's
+   `viewModelScope` in `tearDown`.
+2. That alone wasn't sufficient for a `runTest`-based assertion specifically:
+   this file's own existing doc comment already documented, for
+   `triggerManualEnd`'s test, that `runTest`'s uncaught-exception tracking
+   isn't properly scoped per test class within the same JVM fork and picks
+   up `SessionServiceTest`'s own pre-existing, harmless "No step detector
+   available on this device" async noise as if it were the current test's
+   own failure. Hit the exact same thing again here (confirmed via the
+   actual failure's stack trace, not assumed to be the same cause) — fixed
+   the same documented way: `runBlocking` instead of `runTest` for this one
+   assertion.
+
+**Verification:** new `SessionStateTest` (5 cases), extended
+`SessionViewModelTest` (2 new cases for `ambientDimGray`), extended
+`SessionRepositoryTest` unaffected (no change to its own contract). Full
+project `test` task run 5x, `detekt`/`ktlintCheck`, and both
+`assembleDebug`/`assembleRelease` all pass. Not yet verified on-device: the
+dots' actual visibility/legibility on the real ambient screen, and whether
+the dimness presets read as clearly distinguishable at a glance.

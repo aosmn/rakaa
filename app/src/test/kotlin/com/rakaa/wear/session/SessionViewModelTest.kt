@@ -1,13 +1,25 @@
 package com.rakaa.wear.session
 
 import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.core.DataStoreFactory
 import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.viewModelScope
 import androidx.test.core.app.ApplicationProvider
+import com.rakaa.wear.data.SettingsProto
+import com.rakaa.wear.data.SettingsSerializer
 import com.rakaa.wear.detection.PrayerEvent
 import com.rakaa.wear.detection.PrayerType
 import com.rakaa.wear.navigation.ARG_PRAYER_TYPE
+import com.rakaa.wear.settings.AppSettings
+import com.rakaa.wear.settings.SettingsRepository
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
@@ -19,6 +31,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
+import java.io.File
 
 /**
  * Robolectric only for [SessionViewModel.init]'s real `startForegroundService` call
@@ -64,13 +77,55 @@ class SessionViewModelTest {
     private val sessionRepository = SessionRepository(clock)
     private val sessionButtonSignal = SessionButtonSignal()
 
+    // m5-07: a real, temp-file-backed SettingsRepository -- same pattern
+    // SettingsRepositoryTest/SettingsViewModelTest already established,
+    // including the explicit dataStoreScope those found is necessary to
+    // cancel in tearDown (DataStoreFactory.create's own internal default
+    // scope otherwise leaks a still-running coroutine past this test).
+    private lateinit var settingsDataStore: DataStore<SettingsProto>
+    private lateinit var settingsRepository: SettingsRepository
+    private lateinit var settingsDataStoreScope: CoroutineScope
+
+    // Every SessionViewModel this test class constructs -- cancelled in
+    // tearDown (see below for why that's now required, not just tidy).
+    private val createdViewModels = mutableListOf<SessionViewModel>()
+
     @Before
     fun setUp() {
         Dispatchers.setMain(UnconfinedTestDispatcher())
+        val file = File.createTempFile("session_viewmodel_settings_test", ".pb")
+        file.deleteOnExit()
+        settingsDataStoreScope = CoroutineScope(SupervisorJob())
+        settingsDataStore =
+            DataStoreFactory.create(
+                serializer = SettingsSerializer,
+                scope = settingsDataStoreScope,
+                produceFile = { file },
+            )
+        settingsRepository = SettingsRepository(settingsDataStore)
     }
 
+    /**
+     * m5-07: [SessionViewModel.ambientDimGray] added a *real* DataStore-backed
+     * collector to this class's `viewModelScope` -- before this story, the
+     * only thing a leaked (never-`onCleared()`'d) `viewModelScope` here
+     * watched was [sessionRepository]'s own in-memory, never-torn-down
+     * `StateFlow`, harmless to leak past a test method's end. Now that
+     * leaked collector also watches [settingsRepository], backed by
+     * [settingsDataStoreScope] -- which tearDown below cancels -- so an
+     * uncancelled `viewModelScope` throws asynchronously once that happens,
+     * misattributed to a *later*, unrelated test's `runTest` as
+     * `UncaughtExceptionsBeforeTest`. Confirmed the hard way (a real
+     * failing run), not assumed: the same cross-test-class
+     * `kotlinx-coroutines-test` scoping gap this project's own
+     * `SettingsRepositoryTest`/`SettingsViewModelTest` already documented
+     * finding, here triggered for the first time in this file because
+     * `SessionViewModel` never depended on real async I/O until now.
+     */
     @After
     fun tearDown() {
+        createdViewModels.forEach { it.viewModelScope.cancel() }
+        settingsDataStoreScope.cancel()
         Dispatchers.resetMain()
     }
 
@@ -81,7 +136,14 @@ class SessionViewModelTest {
             } else {
                 SavedStateHandle()
             }
-        return SessionViewModel(savedStateHandle, sessionRepository, clock, sessionButtonSignal, context)
+        return SessionViewModel(
+            savedStateHandle,
+            sessionRepository,
+            clock,
+            sessionButtonSignal,
+            settingsRepository,
+            context,
+        ).also { createdViewModels += it }
     }
 
     @Test
@@ -139,6 +201,38 @@ class SessionViewModelTest {
         assertEquals(0, summary.rakaaCount)
         assertEquals(0, summary.sajdaCount)
         assertEquals(0L, summary.durationSeconds)
+    }
+
+    @Test
+    fun `ambientDimGray starts at the real default when no preference has been set`() {
+        val viewModel = viewModel()
+
+        assertEquals(AppSettings.DEFAULT_AMBIENT_DIM_GRAY, viewModel.ambientDimGray.value)
+    }
+
+    /**
+     * Plain [runBlocking], not `runTest` -- this file's own earlier finding
+     * (see the class doc comment's `triggerManualEnd` section) is that
+     * `runTest`'s uncaught-exception tracking isn't properly scoped per test
+     * class within the same JVM fork, and picks up `SessionServiceTest`'s
+     * pre-existing, harmless, already-accepted "No step detector available"
+     * async noise as if it were this test's own failure. Confirmed the hard
+     * way here too, not assumed: an earlier `runTest` version of this exact
+     * test failed with that same misattributed `UncaughtExceptionsBeforeTest`
+     * when run as part of the full suite (passed in isolation).
+     */
+    @Test
+    fun `ambientDimGray reflects a persisted preference set before the ViewModel is constructed`() {
+        runBlocking {
+            settingsRepository.setAmbientDimGray(0x99)
+            // Actively await the real, eventually-consistent outcome rather than a
+            // .value peek immediately after construction -- the same real hazard
+            // (a separate stateIn collector coroutine reacting to the same DataStore
+            // I/O) SettingsViewModelTest already found and documented fixing.
+            val viewModel = viewModel()
+
+            assertEquals(0x99, viewModel.ambientDimGray.first { it == 0x99 })
+        }
     }
 
     @Test

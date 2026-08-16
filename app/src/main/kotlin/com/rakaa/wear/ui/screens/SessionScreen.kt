@@ -5,11 +5,14 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -85,6 +88,7 @@ fun SessionScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val running = state as? SessionState.Running
+    val ambientDimGray by viewModel.ambientDimGray.collectAsStateWithLifecycle()
 
     val ambientModeManager = rememberAmbientModeManager()
     ambientModeManager.AmbientTickEffect {
@@ -117,7 +121,11 @@ fun SessionScreen(
     Box(modifier = Modifier.fillMaxSize()) {
         Box(modifier = Modifier.fillMaxSize().consumeAllTouches()) {
             if (ambientModeManager.currentAmbientMode is AmbientMode.Ambient) {
-                AmbientSessionContent(rakaaCount = running?.rakaaCount ?: 0)
+                AmbientSessionContent(
+                    rakaaCount = running?.rakaaCount ?: 0,
+                    sajdasInCurrentRakaa = running?.sajdasInCurrentRakaa ?: 0,
+                    dimColor = ambientDimGray.toDimColor(),
+                )
             } else {
                 Column(
                     modifier = Modifier.fillMaxSize(),
@@ -193,23 +201,76 @@ private fun Modifier.consumeAllTouches(): Modifier =
     }
 
 /**
- * `DESIGN-WEAROS.md` §2: near-black background, one dim numeral, nothing
- * else -- no label, no chip, no animation. [AmbientDimColor] is deliberately
- * low-luminance; the design doc gives no exact value to match, just "dim".
+ * `DESIGN-WEAROS.md` §2: near-black background, one dim numeral, two small
+ * sajda-progress dots below it, nothing else -- no label, no chip, no
+ * animation. [dimColor] is read from the persisted setting (m5-07,
+ * `SessionViewModel.ambientDimGray`) rather than a hardcoded value, but the
+ * default it resolves to when unset is unchanged from before this story
+ * (0xFF666666 — deliberately low-luminance either way).
  */
 @Composable
-private fun AmbientSessionContent(rakaaCount: Int) {
+private fun AmbientSessionContent(
+    rakaaCount: Int,
+    sajdasInCurrentRakaa: Int,
+    dimColor: Color,
+) {
     Box(
         modifier = Modifier.fillMaxSize().background(Color.Black),
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            text = "$rakaaCount",
-            color = AmbientDimColor,
-            style = MaterialTheme.typography.display1,
-        )
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(
+                text = "$rakaaCount",
+                color = dimColor,
+                style = MaterialTheme.typography.display1,
+            )
+            SajdaDots(filledCount = sajdasInCurrentRakaa, color = dimColor)
+        }
     }
 }
 
-@Suppress("MagicNumber") // A single deliberately-dim gray value, not a series of arbitrary numbers.
-private val AmbientDimColor = Color(0xFF666666)
+/**
+ * Two dots reading `sajdaCount`'s position within the current rakaa (m5-07)
+ * -- both empty at the start of a rakaa, one filled after the first sajda,
+ * both filled after the second, resetting on `RakaaCompleted`
+ * (`SessionState.Running.sajdasInCurrentRakaa` does the actual resetting;
+ * this composable just renders whatever count it's given). Static, no
+ * animation, per the ambient screen's own rule -- an "empty" dot is the same
+ * [color] at reduced alpha, not a different shape/outline, matching the
+ * haptics side's own "same signal, different intensity" texture-differentiation
+ * approach rather than introducing a second visual language.
+ */
+@Composable
+private fun SajdaDots(
+    filledCount: Int,
+    color: Color,
+) {
+    Row(
+        modifier = Modifier.padding(top = DotsTopPadding),
+        horizontalArrangement = Arrangement.spacedBy(DotSpacing),
+    ) {
+        repeat(SAJDAS_PER_RAKAA) { index ->
+            Box(
+                modifier =
+                    Modifier
+                        .size(DotSize)
+                        .background(
+                            color = if (index < filledCount) color else color.copy(alpha = EMPTY_DOT_ALPHA),
+                            shape = CircleShape,
+                        ),
+            )
+        }
+    }
+}
+
+private const val SAJDAS_PER_RAKAA = 2
+private const val EMPTY_DOT_ALPHA = 0.25f
+private val DotSize = 6.dp
+private val DotSpacing = 6.dp
+private val DotsTopPadding = 6.dp
+
+/**
+ * The receiver is the persisted 0-255 gray channel value
+ * (`AppSettings.ambientDimGray`) -- same value on all three channels, full alpha.
+ */
+private fun Int.toDimColor(): Color = Color(red = this, green = this, blue = this)

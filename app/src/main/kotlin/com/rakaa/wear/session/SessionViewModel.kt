@@ -9,9 +9,14 @@ import androidx.lifecycle.viewModelScope
 import com.rakaa.wear.detection.Clock
 import com.rakaa.wear.detection.PrayerType
 import com.rakaa.wear.navigation.ARG_PRAYER_TYPE
+import com.rakaa.wear.settings.AppSettings
+import com.rakaa.wear.settings.SettingsRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 import kotlin.math.max
@@ -51,9 +56,30 @@ class SessionViewModel
         private val sessionRepository: SessionRepository,
         private val clock: Clock,
         private val sessionButtonSignal: SessionButtonSignal,
+        settingsRepository: SettingsRepository,
         @ApplicationContext private val context: Context,
     ) : ViewModel() {
         val state: StateFlow<SessionState> = sessionRepository.state
+
+        /**
+         * m5-07: the ambient numeral/dots' dimness, read from the persisted
+         * setting instead of a hardcoded color. Eagerly, not WhileSubscribed,
+         * for the same reason `SettingsViewModel.settings` already is
+         * (see that class's doc comment) -- though this one's only ever read
+         * for display, not to compute a "next" value, Eagerly is still the
+         * simpler, already-proven-safe choice here over re-deriving whether
+         * WhileSubscribed's subscriber-gated startup is actually fine for a
+         * screen that's always collecting (it likely is, but this avoids
+         * re-litigating a hazard this codebase already found and fixed once).
+         */
+        val ambientDimGray: StateFlow<Int> =
+            settingsRepository.settings
+                .map { it.ambientDimGray }
+                .stateIn(
+                    scope = viewModelScope,
+                    started = SharingStarted.Eagerly,
+                    initialValue = AppSettings.DEFAULT_AMBIENT_DIM_GRAY,
+                )
 
         private var lastKnownRunning: SessionState.Running? = null
 
