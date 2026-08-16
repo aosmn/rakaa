@@ -42,9 +42,11 @@ private val navigableFromStart =
         add(RakaaDestination.History)
         add(RakaaDestination.Settings)
         add(RakaaDestination.Onboarding)
-        // Debug-only entry point; the screen it navigates to doesn't exist in release
-        // builds at all (see app/src/debug), this just keeps it from being reachable.
+        // Debug-only entry points; the screens they navigate to don't exist in
+        // release builds at all (see app/src/debug), this just keeps them from
+        // being reachable.
         if (BuildConfig.DEBUG) add(RakaaDestination.TraceRecorder)
+        if (BuildConfig.DEBUG) add(RakaaDestination.VibrationTest)
     }
 
 /**

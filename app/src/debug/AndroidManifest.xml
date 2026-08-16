@@ -10,6 +10,10 @@
             android:name=".debug.TraceRecordingService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
+        <service
+            android:name=".debug.VibrationTestService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
     </application>
 
 </manifest>

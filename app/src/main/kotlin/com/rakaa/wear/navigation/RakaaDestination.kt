@@ -34,6 +34,9 @@ enum class RakaaDestination(
      * it, but the screen it points to does not compile into release builds.
      */
     TraceRecorder("trace_recorder"),
+
+    /** Debug-only, same reasoning as [TraceRecorder]. */
+    VibrationTest("vibration_test"),
 }
 
 fun sessionRoute(prayerType: PrayerType) = "session/${prayerType.name}"
