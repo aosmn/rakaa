@@ -177,9 +177,11 @@ class SessionService : Service() {
             NotificationCompat
                 .Builder(this, CHANNEL_ID)
                 .setContentTitle(getString(R.string.session_notification_title))
-                // Placeholder system icon, matching TraceRecordingService's precedent --
-                // real branded iconography isn't part of this story's scope.
-                .setSmallIcon(android.R.drawable.ic_popup_reminder)
+                // The app's own monochrome crescent (already built for the Android 13+
+                // themed launcher icon) -- notification small icons must be a
+                // white-on-transparent silhouette the system tints itself, which is
+                // exactly what that asset already is; no separate icon needed.
+                .setSmallIcon(R.drawable.ic_launcher_monochrome)
                 .setOngoing(true)
                 .setContentIntent(touchIntent)
 
@@ -193,6 +195,11 @@ class SessionService : Service() {
         OngoingActivity
             .Builder(applicationContext, NOTIFICATION_ID, notificationBuilder)
             .setTouchIntent(touchIntent)
+            // Same monochrome crescent as the notification's own small icon --
+            // there's no separate animated asset, so it's used for both; a static
+            // icon that doesn't animate is a normal, harmless fallback here.
+            .setStaticIcon(R.drawable.ic_launcher_monochrome)
+            .setAnimatedIcon(R.drawable.ic_launcher_monochrome)
             .build()
             .apply(applicationContext)
 
