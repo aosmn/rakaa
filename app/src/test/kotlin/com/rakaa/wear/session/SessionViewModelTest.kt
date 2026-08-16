@@ -6,8 +6,15 @@ import androidx.test.core.app.ApplicationProvider
 import com.rakaa.wear.detection.PrayerEvent
 import com.rakaa.wear.detection.PrayerType
 import com.rakaa.wear.navigation.ARG_PRAYER_TYPE
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -18,12 +25,54 @@ import org.robolectric.Shadows.shadowOf
  * (needs a real/shadow `Context`) — the rest ([SessionRepository], [FakeClock]) is
  * constructed directly, the same plain-dependency-injection pattern
  * [SessionRepositoryTest] already established, not routed through Hilt.
+ *
+ * `Dispatchers.Main` is explicitly set/reset around each test (m4-04 addendum):
+ * [SessionViewModel.init] now launches a real `viewModelScope.launch` (tracking
+ * [SessionViewModel.buildEndedSummary]'s running state), which otherwise runs on
+ * the real `Dispatchers.Main` and is never torn down between test methods here
+ * (nothing calls `viewModel.onCleared()`). `UnconfinedTestDispatcher` (not
+ * `StandardTestDispatcher`) specifically: it still runs coroutines eagerly, like
+ * `Dispatchers.Main.immediate` does in production, so the existing tests that
+ * rely on `lastKnownRunning` updating synchronously (no `advanceUntilIdle()`
+ * calls) keep working unchanged. Genuine hygiene, kept even though it turned
+ * out not to be the whole story -- see the addendum below for
+ * [SessionViewModel.triggerManualEnd]'s own test, which deliberately lives
+ * elsewhere.
+ *
+ * **Why there's no `runTest`-based test for `triggerManualEnd` here**: tried
+ * one first, found it genuinely flaky across the *full* suite (passed alone,
+ * failed intermittently only when run alongside other classes). Traced with
+ * real repeated runs, not assumed: `SessionServiceTest`'s existing
+ * `onStartCommand` tests trigger `SensorPipeline.stepEvents()`/`accelSamples()`
+ * failing asynchronously under Robolectric's sensor-less shadow (an
+ * already-known, already-accepted pattern from `m3-01`'s own notes) --
+ * `kotlinx-coroutines-test`'s uncaught-exception tracking isn't perfectly
+ * scoped per test class within the same JVM fork, so that pre-existing,
+ * harmless-in-practice async failure was occasionally surfacing as
+ * `UncaughtExceptionsBeforeTest` in this file's own, unrelated `runTest` case
+ * -- not a bug in `triggerManualEnd` itself. Fixed by testing
+ * [SessionButtonSignal] (zero Android/Robolectric dependency) directly and in
+ * isolation instead, in its own test file -- avoids the interaction
+ * entirely, and is arguably the more correct place for that coverage anyway
+ * since `triggerManualEnd()` is a one-line delegation to it.
  */
+@OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 class SessionViewModelTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
     private val clock = FakeClock(nanos = 0L)
     private val sessionRepository = SessionRepository(clock)
+    private val sessionButtonSignal = SessionButtonSignal()
+
+    @Before
+    fun setUp() {
+        Dispatchers.setMain(UnconfinedTestDispatcher())
+    }
+
+    @After
+    fun tearDown() {
+        Dispatchers.resetMain()
+    }
 
     private fun viewModel(prayerTypeExtra: String? = PrayerType.DHUHR.name): SessionViewModel {
         val savedStateHandle =
@@ -32,7 +81,7 @@ class SessionViewModelTest {
             } else {
                 SavedStateHandle()
             }
-        return SessionViewModel(savedStateHandle, sessionRepository, clock, context)
+        return SessionViewModel(savedStateHandle, sessionRepository, clock, sessionButtonSignal, context)
     }
 
     @Test

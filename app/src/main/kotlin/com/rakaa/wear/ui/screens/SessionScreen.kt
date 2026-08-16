@@ -1,10 +1,13 @@
 package com.rakaa.wear.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -13,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.wear.compose.foundation.AmbientMode
@@ -42,6 +46,16 @@ import com.rakaa.wear.session.SessionViewModel
  * Swipe-to-dismiss is blocked at the `NavHost` level instead of here (see
  * `RakaaNavHost`'s `userSwipeEnabled`), since that gesture is owned by
  * `SwipeDismissableNavHost`'s own box, outside this composable's tree.
+ *
+ * A thin bottom-edge strip is deliberately exempt from [consumeAllTouches] —
+ * a long-press there calls [SessionViewModel.triggerManualEnd] (m4-04
+ * addendum, `PLAN.md` §6 risk 3's documented fallback: on this real OEM, the
+ * hardware stem button never reaches `MainActivity.onKeyDown` at all, it's
+ * intercepted as a system back-gesture first). Long-press only, not a tap —
+ * filters brief incidental sujood/mat contact; a plain tap in that zone is
+ * recognized and silently does nothing. No visual indicator, matching this
+ * screen's already-established minimal/invisible-UI posture — a known,
+ * deliberate discoverability trade-off, not glossed over.
  *
  * Ambient handling (m4-01) uses `androidx.wear.compose.foundation`'s
  * [rememberAmbientModeManager]/[AmbientMode], not the `AmbientLifecycleObserver`
@@ -91,21 +105,39 @@ fun SessionScreen(
         }
     }
 
-    Box(modifier = Modifier.fillMaxSize().consumeAllTouches()) {
-        if (ambientModeManager.currentAmbientMode is AmbientMode.Ambient) {
-            AmbientSessionContent(rakaaCount = running?.rakaaCount ?: 0)
-        } else {
-            Column(
-                modifier = Modifier.fillMaxSize(),
-                verticalArrangement = Arrangement.Center,
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Text(text = "${running?.rakaaCount ?: 0}")
-                Text(text = "rakaa")
+    Box(modifier = Modifier.fillMaxSize()) {
+        Box(modifier = Modifier.fillMaxSize().consumeAllTouches()) {
+            if (ambientModeManager.currentAmbientMode is AmbientMode.Ambient) {
+                AmbientSessionContent(rakaaCount = running?.rakaaCount ?: 0)
+            } else {
+                Column(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalArrangement = Arrangement.Center,
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(text = "${running?.rakaaCount ?: 0}")
+                    Text(text = "rakaa")
+                }
             }
         }
+
+        // Declared after (renders on top of) the touch-locked content above,
+        // so it wins hit-testing within its own bounds instead of the lock
+        // beneath it ever seeing these touches.
+        Box(
+            modifier =
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .height(ManualEndZoneHeight)
+                    .pointerInput(Unit) {
+                        detectTapGestures(onLongPress = { viewModel.triggerManualEnd() })
+                    },
+        )
     }
 }
+
+private val ManualEndZoneHeight = 32.dp
 
 /**
  * Swallows every pointer event at [PointerEventPass.Initial] -- on the way

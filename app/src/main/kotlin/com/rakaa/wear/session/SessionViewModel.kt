@@ -38,6 +38,10 @@ data class SessionSummary(
  * report once [state] has already flipped to [SessionState.NotRunning] and
  * [SessionRepository]'s own values are gone — `SessionScreen`'s job is
  * watching for exactly that transition and calling this at the right moment.
+ *
+ * [triggerManualEnd] (m4-04 addendum: the on-screen bottom-edge long-press
+ * fallback, `PLAN.md` §6 risk 3) reuses the exact same manual-override signal
+ * the hardware button already uses — one concept, two possible input sources.
  */
 @HiltViewModel
 class SessionViewModel
@@ -46,6 +50,7 @@ class SessionViewModel
         savedStateHandle: SavedStateHandle,
         private val sessionRepository: SessionRepository,
         private val clock: Clock,
+        private val sessionButtonSignal: SessionButtonSignal,
         @ApplicationContext private val context: Context,
     ) : ViewModel() {
         val state: StateFlow<SessionState> = sessionRepository.state
@@ -68,6 +73,11 @@ class SessionViewModel
                     if (current is SessionState.Running) lastKnownRunning = current
                 }
             }
+        }
+
+        /** The bottom-edge long-press fallback (m4-04 addendum) -- see this class's own doc comment. */
+        fun triggerManualEnd() {
+            sessionButtonSignal.onButtonPressed()
         }
 
         /**
