@@ -4,7 +4,11 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Crescent: an outer disc with a smaller offset disc subtracted (even-odd fill) -->
+    <!-- Crescent: an outer disc with a smaller disc subtracted (even-odd fill). The
+         subtracted disc is fully inside the outer one, internally tangent at (76,54).
+         That containment is what keeps this a single connected crescent instead of two
+         disjoint slivers (an earlier version had the inner disc poking outside the
+         outer one's edge, which is exactly what produced two separate shapes). -->
     <path
         android:fillColor="@color/ic_launcher_foreground"
         android:fillType="evenOdd"
@@ -13,8 +17,8 @@
             A22,22 0 1,1 32,54
             A22,22 0 1,1 76,54
             Z
-            M82,48
-            A19,19 0 1,1 44,48
-            A19,19 0 1,1 82,48
+            M76,54
+            A19,19 0 1,1 38,54
+            A19,19 0 1,1 76,54
             Z" />
 </vector>

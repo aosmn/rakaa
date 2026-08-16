@@ -4,7 +4,9 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Themed-icon silhouette (Android 13+): same crescent, system applies its own tint -->
+    <!-- Themed-icon silhouette (Android 13+): same crescent as ic_launcher_foreground.xml,
+         kept in sync (see that file's comment for why the inner disc must stay fully
+         inside the outer one). System applies its own tint. -->
     <path
         android:fillColor="#FFFFFFFF"
         android:fillType="evenOdd"
@@ -13,8 +15,8 @@
             A22,22 0 1,1 32,54
             A22,22 0 1,1 76,54
             Z
-            M82,48
-            A19,19 0 1,1 44,48
-            A19,19 0 1,1 82,48
+            M76,54
+            A19,19 0 1,1 38,54
+            A19,19 0 1,1 76,54
             Z" />
 </vector>
