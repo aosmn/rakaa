@@ -93,6 +93,18 @@ Confirmed via a real failing run, not assumed:
 `SessionViewModelTest` (2 new cases for `ambientDimGray`), extended
 `SessionRepositoryTest` unaffected (no change to its own contract). Full
 project `test` task run 5x, `detekt`/`ktlintCheck`, and both
-`assembleDebug`/`assembleRelease` all pass. Not yet verified on-device: the
-dots' actual visibility/legibility on the real ambient screen, and whether
-the dimness presets read as clearly distinguishable at a glance.
+`assembleDebug`/`assembleRelease` all pass.
+
+**On-device finding (2026-08-17), not yet fixed:** user-reported the dots
+are "almost invisible" on the real ambient screen. Likely contributing
+factors, not yet root-caused against the real device: `DotSize` (6.dp) may
+simply be too small at a glance/arm's-length distance; `EMPTY_DOT_ALPHA`
+(0.25f) applied on top of an already-dim base color may drop the empty dot
+below the display's practically-perceivable range entirely, and even the
+*filled* dot (full `dimColor`, i.e. the same low-luminance gray as the
+numeral) may read as too faint at that much smaller size than the numeral's
+`display1` text. Open follow-up, not addressed in this pass — needs a
+real on-device contrast/size pass (larger dots and/or a higher minimum
+alpha/luminance floor distinct from the numeral's own dimness setting)
+before this AC can be considered genuinely satisfied in practice, not just
+by code review.
