@@ -108,3 +108,19 @@ real on-device contrast/size pass (larger dots and/or a higher minimum
 alpha/luminance floor distinct from the numeral's own dimness setting)
 before this AC can be considered genuinely satisfied in practice, not just
 by code review.
+
+**Resolved on-device (2026-08-18), after three real iteration passes:**
+1. `DotSize` 6.dp → 10.dp, `EMPTY_DOT_ALPHA` 0.25f → 0.45f, plus a new
+   `MIN_DOT_GRAY` (0x66) floor on the dots' own color — decoupled from the
+   numeral's configurable dimness so the dimmest numeral preset can't also
+   drag the dots below legibility. Still reported too faint/small.
+2. Second on-device request, this time for a bigger numeral too:
+   `NumeralFontSize` added at 60.sp (explicit override — `display1` is
+   already Wear Compose Material's largest built-in style, so this needs a
+   literal size, not a different named style), `DotSize` 10.dp → 16.dp.
+   Numeral read fine; dots still reported too small.
+3. Third pass, dots only: `DotSize` 16.dp → 24.dp, spacing/padding nudged
+   to match (10.dp/12.dp). **User-confirmed on-device (2026-08-18): dots
+   sizing now looks good.** This AC is genuinely satisfied now, not just by
+   code review — closing the loop this story's own previous addendum asked
+   for.

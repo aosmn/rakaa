@@ -22,6 +22,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.wear.compose.foundation.AmbientMode
@@ -124,7 +125,7 @@ fun SessionScreen(
                 AmbientSessionContent(
                     rakaaCount = running?.rakaaCount ?: 0,
                     sajdasInCurrentRakaa = running?.sajdasInCurrentRakaa ?: 0,
-                    dimColor = ambientDimGray.toDimColor(),
+                    numeralDimGray = ambientDimGray,
                 )
             } else {
                 Column(
@@ -203,16 +204,22 @@ private fun Modifier.consumeAllTouches(): Modifier =
 /**
  * `DESIGN-WEAROS.md` §2: near-black background, one dim numeral, two small
  * sajda-progress dots below it, nothing else -- no label, no chip, no
- * animation. [dimColor] is read from the persisted setting (m5-07,
+ * animation. [numeralDimGray] is the persisted setting (m5-07,
  * `SessionViewModel.ambientDimGray`) rather than a hardcoded value, but the
  * default it resolves to when unset is unchanged from before this story
- * (0xFF666666 — deliberately low-luminance either way).
+ * (0xFF666666 — deliberately low-luminance either way). The dots derive
+ * their own color from [numeralDimGray] but floor it at [MIN_DOT_GRAY]
+ * (m5-07 on-device follow-up, 2026-08-17) -- deliberately decoupled from the
+ * numeral's own dimness so a worshipper who picks the dimmest numeral preset
+ * doesn't also make the dots unreadable; the numeral's much larger
+ * `display1` glyph stays legible at that gray in a way two 6dp-scale dots
+ * did not, per the real on-device "almost invisible" report.
  */
 @Composable
 private fun AmbientSessionContent(
     rakaaCount: Int,
     sajdasInCurrentRakaa: Int,
-    dimColor: Color,
+    numeralDimGray: Int,
 ) {
     Box(
         modifier = Modifier.fillMaxSize().background(Color.Black),
@@ -221,10 +228,13 @@ private fun AmbientSessionContent(
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
                 text = "$rakaaCount",
-                color = dimColor,
-                style = MaterialTheme.typography.display1,
+                color = numeralDimGray.toDimColor(),
+                style = MaterialTheme.typography.display1.copy(fontSize = NumeralFontSize),
             )
-            SajdaDots(filledCount = sajdasInCurrentRakaa, color = dimColor)
+            SajdaDots(
+                filledCount = sajdasInCurrentRakaa,
+                color = maxOf(numeralDimGray, MIN_DOT_GRAY).toDimColor(),
+            )
         }
     }
 }
@@ -239,6 +249,14 @@ private fun AmbientSessionContent(
  * [color] at reduced alpha, not a different shape/outline, matching the
  * haptics side's own "same signal, different intensity" texture-differentiation
  * approach rather than introducing a second visual language.
+ *
+ * [DotSize] (24.dp, up through 6.dp -> 10.dp -> 16.dp across three real
+ * on-device passes) and [EMPTY_DOT_ALPHA] (0.45f, up from an original 0.25f)
+ * were raised after a real on-device report that the original values read
+ * as "almost invisible" at arm's-length glance distance -- see this story's
+ * on-device finding. [NumeralFontSize] was added in the second pass, for a
+ * bigger-font request alongside the dots; the third pass, still too small,
+ * bumped [DotSize] again on its own -- the numeral read fine by then.
  */
 @Composable
 private fun SajdaDots(
@@ -264,10 +282,26 @@ private fun SajdaDots(
 }
 
 private const val SAJDAS_PER_RAKAA = 2
-private const val EMPTY_DOT_ALPHA = 0.25f
-private val DotSize = 6.dp
-private val DotSpacing = 6.dp
-private val DotsTopPadding = 6.dp
+private const val EMPTY_DOT_ALPHA = 0.45f
+private val DotSize = 24.dp
+private val DotSpacing = 14.dp
+private val DotsTopPadding = 12.dp
+
+// Explicit override of MaterialTheme.typography.display1's own default
+// (40.sp) -- a second real on-device request, after the dots pass above,
+// specifically for a bigger numeral. `display1` is already Wear Compose
+// Material's largest built-in style, so bumping it needs an explicit
+// fontSize rather than swapping to a different named style.
+private val NumeralFontSize = 60.sp
+
+// Floor for dot brightness, decoupled from the numeral's own configurable
+// dimness (m5-07 on-device follow-up) -- matches AppSettings.DEFAULT_AMBIENT_DIM_GRAY
+// (the "Medium" preset) so the dimmest numeral preset ("Dim", 0x33) can't also
+// drag the dots down to a barely-perceivable gray. Not re-derived from that
+// constant (settings-domain, private to its own file) -- same "matches but
+// doesn't depend on" posture AppSettings.DEFAULT_AMBIENT_DIM_GRAY's own doc
+// comment already takes in the other direction, toward this file.
+private const val MIN_DOT_GRAY = 0x66
 
 /**
  * The receiver is the persisted 0-255 gray channel value
