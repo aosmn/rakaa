@@ -15,3 +15,76 @@ Reference: `DESIGN-WEAROS.md` §3, `PLAN.md` §3 `DndController` and §4 M5 scop
 
 ## Dependencies
 Blocked by: m3-02-dnd-controller.md, m0-03-navigation-shell.md
+
+## Implementation notes (2026-08-18, in progress — paused mid on-device verification)
+
+**Where it lives:** `StartScreen.kt`, sequenced as the *first* gate in the
+existing pre-session chain (ahead of `m4-06`'s AOD notice and `m5-06`'s
+permission rationale) — `DESIGN-WEAROS.md` §3 frames the notification-policy
+deep-link specifically as one-time onboarding. Extracted into its own
+composable, `rememberDndOnboardingGate` (state, launcher, dialog, and the
+gate function itself), purely to keep `StartScreen` under detekt's
+`LongMethod` threshold; behaves exactly as if inlined. New `DndAccessCheck`
+object (`com.rakaa.wear.dnd`) mirrors `AmbientDisplayCheck`'s established
+plain-`Context`-check-with-its-own-Robolectric-test pattern rather than
+reusing `DndController`'s `InterruptionFilterAccess` (that interface is
+scoped to `DndController`'s Hilt graph and exposes mutable filter state this
+read has no business touching). Shown at most once (persisted
+`dnd_notice_shown`, same `rakaa_prefs` SharedPreferences as the AOD flag),
+regardless of whether the user ends up granting access or explicitly
+skipping.
+
+**Real, confirmed on-device finding (2026-08-18, Samsung Galaxy Watch
+SM-R900, One UI Watch / API 36): this device has no activity registered for
+`ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS` at all.** Reproduced
+independently of the app — `adb shell am start -a
+android.settings.NOTIFICATION_POLICY_ACCESS_SETTINGS` fails with "unable to
+resolve Intent" system-wide, and `dumpsys package
+com.google.android.apps.wearable.settings` has no intent filter for it
+either. `DESIGN-WEAROS.md` §3's "works exactly as on the phone" doesn't hold
+on this real device/OEM — this isn't an app bug fixable by finding a
+different intent, it's a genuine Wear-OS/OEM gap (same class of finding as
+`m4-06`'s undocumented `ambient_enabled` key or `m4-04`'s hardware button
+never reaching `onKeyDown`). First implementation didn't guard against this
+and crashed the app on tapping "Enable" (confirmed via logcat: process death
+immediately after the unresolvable `startActivityForResult` launch). Fixed:
+`rememberDndOnboardingGate` now checks `Intent.resolveActivity` up front
+(`canDeepLink`) and the dialog swaps to a no-"Enable"-button variant with
+honest copy ("This watch doesn't offer a way to grant notification-policy
+access...") plus a single "Got it" dismiss when it's false, instead of
+offering a button confirmed to do nothing useful. The actual `.launch()`
+call is additionally wrapped in `try/catch(ActivityNotFoundException)` as
+defense-in-depth (logged via `Log.w`, not silently swallowed) in case
+`resolveActivity` and the real launch ever disagree.
+
+**A second, separate real finding along the way**: the dialog's content (two
+messages + two chips) didn't fit the round screen without scrolling. Two
+follow-up attempts with a plain `Modifier.verticalScroll` `Column` both had
+real on-device problems of their own (content centered on the viewport's
+middle cutting off both ends equally; then bezel-edge clipping with no
+inset handling once top-aligned instead). Settled on `ScalingLazyColumn` —
+this file's own already-proven round-screen-scrollable pattern
+(`StartScreen`'s prayer/nav list, `SettingsScreen`) — rather than
+re-solving a problem Wear Compose already solves elsewhere in this app.
+
+**Status at pause:** code compiles, `ktlintCheck`/`detekt` pass, and
+`DndAccessCheckTest` (2 cases, Robolectric) passes. **Not yet confirmed
+working on-device end to end** — the session was interrupted right after a
+fresh reinstall, before the dialog's current (post-fallback-fix) behavior
+could be visually confirmed against a real first-run. No AC box ticked yet;
+don't assume this is done. Also worth knowing for whoever resumes: earlier
+in this session the app was being launched via `adb shell monkey -p
+com.rakaa.wear -c android.intent.category.LAUNCHER 1`, which injects one
+*random* UI event alongside the launch, not a clean open — a real
+methodology hazard that may have caused some of the confusing intermediate
+"prompt doesn't show up" behavior along the way. Use `adb shell am start -n
+com.rakaa.wear/.MainActivity` instead for a clean launch when resuming.
+
+**Next action to resume:** fresh install is already on the device (state at
+pause). Launch cleanly (`am start`, not `monkey`), tap a prayer chip, and
+confirm: (1) the dialog appears with `canDeepLink=false` copy and a single
+"Got it" button (no dead "Enable"), scrollable and fully reachable
+top-to-bottom; (2) tapping "Got it" proceeds into the session; (3) a second
+prayer-chip tap doesn't re-show the dialog (the `dnd_notice_shown` flag
+should now be persisted `true`). Only after that visual confirmation should
+this story's three AC boxes be ticked and `docs/stories/README.md` updated.
