@@ -55,7 +55,7 @@ fun OnboardingScreen(
     }
 }
 
-private fun CalibrationWizardUiState.headline(): String =
+internal fun CalibrationWizardUiState.headline(): String =
     when (stage) {
         CalibrationStage.SUJOOD_1 -> "Practice sujood (1 of 2)"
         CalibrationStage.SUJOOD_2 -> "Practice sujood (2 of 2)"
@@ -64,9 +64,24 @@ private fun CalibrationWizardUiState.headline(): String =
         CalibrationStage.DONE -> "Calibration saved"
     }
 
-private fun CalibrationWizardUiState.detail(): String =
+/**
+ * `internal`, not `private`, so [OnboardingScreenTest] can exercise this
+ * state→copy mapping directly (m5-08) -- no Compose/Robolectric needed for
+ * plain string logic.
+ *
+ * m5-08: each stage's `Ready`-phase text now also acknowledges the capture
+ * that just landed the wizard there (SUJOOD_2/RUKU/SAVING's own `Ready`/
+ * entry state is *only* ever reached right after the previous capture
+ * succeeds -- there's no other path into it -- so folding a "Nice, that
+ * worked" acknowledgment into that state's own steady-state text needs no
+ * new transient UI state of its own; the existing (stage, phase) pair
+ * already fully determines it). Found on real on-device use of `m5-01`'s
+ * wizard: a successful capture previously jumped straight to the next
+ * stage's bare prompt with no acknowledgment anything had registered.
+ */
+internal fun CalibrationWizardUiState.detail(): String =
     when {
-        stage == CalibrationStage.SAVING -> "Just a moment..."
+        stage == CalibrationStage.SAVING -> "Nice — ruku captured. Saving your calibration..."
         stage == CalibrationStage.DONE -> "Detection is now tuned to you."
         // Tap Start *first* -- captureCalibrationSample (core-detection) deliberately
         // drops the first ~2s of windows after a capture begins specifically to give
@@ -76,7 +91,10 @@ private fun CalibrationWizardUiState.detail(): String =
         // being down in sujood/ruku, which isn't physically reachable.
         phase == CapturePhase.Capturing -> "Get into position now, then hold..."
         phase == CapturePhase.TooNoisy -> "Too much movement detected. Try snugging your strap, then retry."
-        stage == CalibrationStage.RUKU -> "Tap Start, then get into ruku."
+        stage == CalibrationStage.RUKU ->
+            "Nice — both sujoods captured. Stand up, then tap Start when you're ready for ruku."
+        stage == CalibrationStage.SUJOOD_2 ->
+            "Nice — first sujood captured. Stand up, then tap Start when you're ready for the second one."
         else -> "Tap Start, then get into sujood."
     }
 
