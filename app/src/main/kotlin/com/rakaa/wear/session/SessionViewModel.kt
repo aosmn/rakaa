@@ -8,6 +8,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.rakaa.wear.detection.Clock
 import com.rakaa.wear.detection.PrayerType
+import com.rakaa.wear.history.HistoryRepository
 import com.rakaa.wear.navigation.ARG_PRAYER_TYPE
 import com.rakaa.wear.settings.AppSettings
 import com.rakaa.wear.settings.SettingsRepository
@@ -47,8 +48,13 @@ data class SessionSummary(
  * [triggerManualEnd] (m4-04 addendum: the on-screen bottom-edge long-press
  * fallback, `PLAN.md` §6 risk 3) reuses the exact same manual-override signal
  * the hardware button already uses — one concept, two possible input sources.
+ *
+ * Plain constructor injection, one dependency per real collaborator (m5-04
+ * added [HistoryRepository]) -- no grouping DTO invented just to dodge
+ * detekt's `LongParameterList`, suppressed below instead.
  */
 @HiltViewModel
+@Suppress("LongParameterList")
 class SessionViewModel
     @Inject
     constructor(
@@ -57,6 +63,7 @@ class SessionViewModel
         private val clock: Clock,
         private val sessionButtonSignal: SessionButtonSignal,
         settingsRepository: SettingsRepository,
+        private val historyRepository: HistoryRepository,
         @ApplicationContext private val context: Context,
     ) : ViewModel() {
         val state: StateFlow<SessionState> = sessionRepository.state
@@ -108,18 +115,43 @@ class SessionViewModel
 
         /**
          * Zeroed if no session was ever seen running in this ViewModel's
-         * lifetime -- not expected in practice, just safe.
+         * lifetime -- not expected in practice, just safe. That same "never
+         * actually ran" case is also why history is only ever recorded here,
+         * not for every [lastKnownRunning] there's real numbers for.
+         *
+         * `suspend`, and the history write below is a plain awaited call, not
+         * `viewModelScope.launch` -- confirmed the hard way, not assumed: an
+         * earlier fire-and-forget `viewModelScope.launch` version lost the
+         * write on a real device every time, because `SessionScreen`'s own
+         * caller immediately follows this call with a nav-args-driven
+         * `navigate()` to Summary that pops Session off the back stack,
+         * clearing this ViewModel and cancelling `viewModelScope` -- often
+         * before the launched DataStore write had actually completed. Calling
+         * `historyRepository.recordSession` directly here instead runs it on
+         * `SessionScreen`'s own `LaunchedEffect` coroutine (the actual
+         * caller), which isn't torn down until *after* this function returns
+         * and the caller's own subsequent `onSessionEnded`/`navigate()` runs
+         * -- the write is guaranteed to finish before the ViewModel that
+         * could cancel it ever gets cleared.
          */
-        fun buildEndedSummary(): SessionSummary {
+        suspend fun buildEndedSummary(): SessionSummary {
             val running =
                 lastKnownRunning
                     ?: return SessionSummary(rakaaCount = 0, sajdaCount = 0, durationSeconds = 0L)
             val durationNanos = clock.nowNanos() - running.startedAtElapsedRealtimeNanos
-            return SessionSummary(
-                rakaaCount = running.rakaaCount,
-                sajdaCount = running.sajdaCount,
-                durationSeconds = max(0L, durationNanos / NANOS_PER_SECOND),
+            val summary =
+                SessionSummary(
+                    rakaaCount = running.rakaaCount,
+                    sajdaCount = running.sajdaCount,
+                    durationSeconds = max(0L, durationNanos / NANOS_PER_SECOND),
+                )
+            historyRepository.recordSession(
+                prayerType = running.prayerType,
+                rakaaCount = summary.rakaaCount,
+                sajdaCount = summary.sajdaCount,
+                durationSeconds = summary.durationSeconds,
             )
+            return summary
         }
 
         private companion object {

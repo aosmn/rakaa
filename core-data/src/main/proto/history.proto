@@ -1,0 +1,42 @@
+syntax = "proto3";
+
+option java_package = "com.rakaa.wear.data";
+option java_multiple_files = true;
+
+// One completed prayer session (m5-04, PLAN.md §3 core-data HistoryProto).
+// Deliberately carries no anomaly/quality flag of its own -- HistoryRepository's
+// domain-side PrayerSession derives "unmatched sajda" straight from
+// rakaa_count/sajda_count on read, the same honest-derivation posture
+// CalibrationRepository already takes for values it could store but
+// recomputes instead.
+message PrayerSessionProto {
+  PrayerTypeProto prayer_type = 1;
+  int32 rakaa_count = 2;
+  int32 sajda_count = 3;
+  int64 duration_seconds = 4;
+  int64 ended_at_epoch_millis = 5;
+}
+
+// Mirrors core-detection's PrayerType 1:1 -- core-data's .proto can't
+// reference that pure-Kotlin enum directly, so this is its own hand-mapped
+// copy (HistoryRepository.toProto()/toDomain()), the same pattern
+// SettingsProto's RakaaFeedbackModeProto already established for
+// HapticsSettings.RakaaFeedbackMode.
+enum PrayerTypeProto {
+  PRAYER_TYPE_UNSPECIFIED = 0;
+  PRAYER_TYPE_FAJR = 1;
+  PRAYER_TYPE_DHUHR = 2;
+  PRAYER_TYPE_ASR = 3;
+  PRAYER_TYPE_MAGHRIB = 4;
+  PRAYER_TYPE_ISHA = 5;
+  PRAYER_TYPE_OPEN = 6;
+  PRAYER_TYPE_TARAWEEH = 7;
+}
+
+// Ring buffer of the last 200 completed sessions (PLAN.md §3 -- "no Room
+// needed at this size"), oldest-first (append order). HistoryRepository
+// enforces both the 200-entry cap and the newest-first read ordering; this
+// message itself is just storage.
+message HistoryProto {
+  repeated PrayerSessionProto sessions = 1;
+}

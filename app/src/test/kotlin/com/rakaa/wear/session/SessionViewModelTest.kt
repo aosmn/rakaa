@@ -6,10 +6,13 @@ import androidx.datastore.core.DataStoreFactory
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import androidx.test.core.app.ApplicationProvider
+import com.rakaa.wear.data.HistoryProto
+import com.rakaa.wear.data.HistorySerializer
 import com.rakaa.wear.data.SettingsProto
 import com.rakaa.wear.data.SettingsSerializer
 import com.rakaa.wear.detection.PrayerEvent
 import com.rakaa.wear.detection.PrayerType
+import com.rakaa.wear.history.HistoryRepository
 import com.rakaa.wear.navigation.ARG_PRAYER_TYPE
 import com.rakaa.wear.settings.AppSettings
 import com.rakaa.wear.settings.SettingsRepository
@@ -86,6 +89,13 @@ class SessionViewModelTest {
     private lateinit var settingsRepository: SettingsRepository
     private lateinit var settingsDataStoreScope: CoroutineScope
 
+    // m5-04: a real, temp-file-backed HistoryRepository -- same reasoning as
+    // settingsDataStore/settingsDataStoreScope above, now that
+    // buildEndedSummary() also does real DataStore I/O through this one.
+    private lateinit var historyDataStore: DataStore<HistoryProto>
+    private lateinit var historyRepository: HistoryRepository
+    private lateinit var historyDataStoreScope: CoroutineScope
+
     // Every SessionViewModel this test class constructs -- cancelled in
     // tearDown (see below for why that's now required, not just tidy).
     private val createdViewModels = mutableListOf<SessionViewModel>()
@@ -103,6 +113,17 @@ class SessionViewModelTest {
                 produceFile = { file },
             )
         settingsRepository = SettingsRepository(settingsDataStore)
+
+        val historyFile = File.createTempFile("session_viewmodel_history_test", ".pb")
+        historyFile.deleteOnExit()
+        historyDataStoreScope = CoroutineScope(SupervisorJob())
+        historyDataStore =
+            DataStoreFactory.create(
+                serializer = HistorySerializer,
+                scope = historyDataStoreScope,
+                produceFile = { historyFile },
+            )
+        historyRepository = HistoryRepository(historyDataStore)
     }
 
     /**
@@ -126,6 +147,7 @@ class SessionViewModelTest {
     fun tearDown() {
         createdViewModels.forEach { it.viewModelScope.cancel() }
         settingsDataStoreScope.cancel()
+        historyDataStoreScope.cancel()
         Dispatchers.resetMain()
     }
 
@@ -142,6 +164,7 @@ class SessionViewModelTest {
             clock,
             sessionButtonSignal,
             settingsRepository,
+            historyRepository,
             context,
         ).also { createdViewModels += it }
     }
@@ -171,36 +194,86 @@ class SessionViewModelTest {
         assertEquals(PrayerType.OPEN.name, startedIntent.getStringExtra(SessionService.EXTRA_PRAYER_TYPE))
     }
 
+    /**
+     * `buildEndedSummary` is `suspend` now (m5-04, its own history-write real
+     * on-device finding) -- plain `runBlocking`, not `runTest`, per this
+     * file's own class doc comment on why `runTest` misattributes
+     * `SessionServiceTest`'s unrelated async noise here when run as part of
+     * the full suite.
+     */
     @Test
-    fun `buildEndedSummary captures the last known running counts and duration once the session ends server-side`() {
-        clock.advanceTo(0L)
-        val viewModel = viewModel()
-        sessionRepository.startSession(PrayerType.DHUHR)
-        sessionRepository.onEvent(PrayerEvent.SajdaDetected(ordinalInRakaa = 1))
-        sessionRepository.onEvent(PrayerEvent.SajdaDetected(ordinalInRakaa = 2))
-        sessionRepository.onEvent(PrayerEvent.RakaaCompleted(rakaaCount = 1))
-        clock.advanceTo(90_000_000_000L) // 90s later
-        // m4-04: the session now only ever ends server-side (SessionEndDetector
-        // stops SessionService itself) -- simulated here the same way onDestroy()
-        // itself resets state, not by calling anything on the ViewModel.
-        sessionRepository.endSession()
+    fun `buildEndedSummary captures the last known running counts and duration once the session ends server-side`() =
+        runBlocking {
+            clock.advanceTo(0L)
+            val viewModel = viewModel()
+            sessionRepository.startSession(PrayerType.DHUHR)
+            sessionRepository.onEvent(PrayerEvent.SajdaDetected(ordinalInRakaa = 1))
+            sessionRepository.onEvent(PrayerEvent.SajdaDetected(ordinalInRakaa = 2))
+            sessionRepository.onEvent(PrayerEvent.RakaaCompleted(rakaaCount = 1))
+            clock.advanceTo(90_000_000_000L) // 90s later
+            // m4-04: the session now only ever ends server-side (SessionEndDetector
+            // stops SessionService itself) -- simulated here the same way onDestroy()
+            // itself resets state, not by calling anything on the ViewModel.
+            sessionRepository.endSession()
 
-        val summary = viewModel.buildEndedSummary()
+            val summary = viewModel.buildEndedSummary()
 
-        assertEquals(1, summary.rakaaCount)
-        assertEquals(2, summary.sajdaCount)
-        assertEquals(90L, summary.durationSeconds)
+            assertEquals(1, summary.rakaaCount)
+            assertEquals(2, summary.sajdaCount)
+            assertEquals(90L, summary.durationSeconds)
+        }
+
+    @Test
+    fun `buildEndedSummary returns a zeroed summary when no session was ever seen running`() =
+        runBlocking {
+            val viewModel = viewModel()
+
+            val summary = viewModel.buildEndedSummary()
+
+            assertEquals(0, summary.rakaaCount)
+            assertEquals(0, summary.sajdaCount)
+            assertEquals(0L, summary.durationSeconds)
+        }
+
+    /**
+     * m5-04: `buildEndedSummary` also records the session to
+     * [HistoryRepository] -- a plain awaited call now, not
+     * `viewModelScope.launch` (see that function's own doc comment for the
+     * real on-device data-loss bug that fix replaced). Still reads back via
+     * [HistoryRepository.sessions] rather than trusting the write blindly,
+     * as real end-to-end confirmation.
+     */
+    @Test
+    fun `buildEndedSummary records the completed session to history`() {
+        runBlocking {
+            clock.advanceTo(0L)
+            val viewModel = viewModel(prayerTypeExtra = PrayerType.MAGHRIB.name)
+            sessionRepository.startSession(PrayerType.MAGHRIB)
+            sessionRepository.onEvent(PrayerEvent.SajdaDetected(ordinalInRakaa = 1))
+            sessionRepository.onEvent(PrayerEvent.SajdaDetected(ordinalInRakaa = 2))
+            sessionRepository.onEvent(PrayerEvent.RakaaCompleted(rakaaCount = 1))
+            clock.advanceTo(45_000_000_000L) // 45s later
+            sessionRepository.endSession()
+
+            viewModel.buildEndedSummary()
+
+            val recorded = historyRepository.sessions.first { it.isNotEmpty() }.single()
+            assertEquals(PrayerType.MAGHRIB, recorded.prayerType)
+            assertEquals(1, recorded.rakaaCount)
+            assertEquals(2, recorded.sajdaCount)
+            assertEquals(45L, recorded.durationSeconds)
+        }
     }
 
     @Test
-    fun `buildEndedSummary returns a zeroed summary when no session was ever seen running`() {
-        val viewModel = viewModel()
+    fun `buildEndedSummary does not write to history when no session was ever seen running`() {
+        runBlocking {
+            val viewModel = viewModel()
 
-        val summary = viewModel.buildEndedSummary()
+            viewModel.buildEndedSummary()
 
-        assertEquals(0, summary.rakaaCount)
-        assertEquals(0, summary.sajdaCount)
-        assertEquals(0L, summary.durationSeconds)
+            assertTrue(historyRepository.sessions.first().isEmpty())
+        }
     }
 
     @Test

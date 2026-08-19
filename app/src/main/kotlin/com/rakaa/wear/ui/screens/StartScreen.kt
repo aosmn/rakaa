@@ -384,4 +384,5 @@ private fun AodNoticeDialog(
     }
 }
 
-private fun PrayerType.displayName(): String = name.lowercase().replaceFirstChar { it.uppercase() }
+/** Shared with `HistoryScreen` (m5-04) -- same file-package, no import needed. */
+internal fun PrayerType.displayName(): String = name.lowercase().replaceFirstChar { it.uppercase() }

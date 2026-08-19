@@ -7,6 +7,8 @@ import com.rakaa.wear.data.CalibrationProfileProto
 import com.rakaa.wear.data.CalibrationProfileSerializer
 import com.rakaa.wear.data.DndState
 import com.rakaa.wear.data.DndStateSerializer
+import com.rakaa.wear.data.HistoryProto
+import com.rakaa.wear.data.HistorySerializer
 import com.rakaa.wear.data.SettingsProto
 import com.rakaa.wear.data.SettingsSerializer
 import dagger.Module
@@ -48,5 +50,15 @@ object DataStoreModule {
         DataStoreFactory.create(
             serializer = SettingsSerializer,
             produceFile = { File(context.filesDir, "datastore/settings.pb") },
+        )
+
+    @Provides
+    @Singleton
+    fun provideHistoryStore(
+        @ApplicationContext context: Context,
+    ): DataStore<HistoryProto> =
+        DataStoreFactory.create(
+            serializer = HistorySerializer,
+            produceFile = { File(context.filesDir, "datastore/history.pb") },
         )
 }
