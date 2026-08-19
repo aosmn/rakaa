@@ -8,6 +8,17 @@ const val ARG_SAJDA_COUNT = "sajdaCount"
 const val ARG_DURATION_SECONDS = "durationSeconds"
 
 /**
+ * m5-05: set on the launch [android.content.Intent] by the quick-start
+ * tile's `LaunchAction` (`RakaaTileService`), read by [RakaaNavHost] via
+ * `MainActivity`'s own launching `intent` (not a nav-graph arg — this is
+ * read once, before any `NavHost` exists, to pick its `startDestination`).
+ * Lives here rather than on `RakaaTileService` itself since this is the
+ * consuming side of the contract, matching [ARG_PRAYER_TYPE]'s own
+ * "constant lives with the reader" precedent.
+ */
+const val EXTRA_TILE_PRAYER_TYPE = "com.rakaa.wear.EXTRA_TILE_PRAYER_TYPE"
+
+/**
  * Route names for [RakaaNavHost]. Screen names match the UI table in
  * PLAN.md §3; Onboarding is the calibration wizard entry point.
  *

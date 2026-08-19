@@ -384,5 +384,10 @@ private fun AodNoticeDialog(
     }
 }
 
-/** Shared with `HistoryScreen` (m5-04) -- same file-package, no import needed. */
+/**
+ * `internal`, not `private` -- shared with `HistoryScreen` (m5-04, same
+ * file-package, no import needed) and `RakaaTileService` (m5-05, a different
+ * package, imported by name; `internal` is module-scoped in Kotlin, not
+ * package-scoped, so that's enough).
+ */
 internal fun PrayerType.displayName(): String = name.lowercase().replaceFirstChar { it.uppercase() }

@@ -47,6 +47,25 @@
             android:exported="false"
             android:foregroundServiceType="health|dataSync" />
 
+        <!-- Quick-start tile (m5-05). exported=true plus the tile-provider
+             permission is required so the system Tiles surface (a different
+             process/UID) can bind to it; this app never grants that
+             permission to anything else. No other component of this app
+             binds to it either: it's a pure request/response surface, not
+             something started with an Intent the way SessionService is. -->
+        <service
+            android:name=".tile.RakaaTileService"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:permission="com.google.android.wearable.permission.BIND_TILE_PROVIDER">
+            <intent-filter>
+                <action android:name="androidx.wear.tiles.action.BIND_TILE_PROVIDER" />
+            </intent-filter>
+            <meta-data
+                android:name="androidx.wear.tiles.PREVIEW"
+                android:resource="@mipmap/ic_launcher" />
+        </service>
+
     </application>
 
 </manifest>

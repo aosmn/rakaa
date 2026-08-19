@@ -10,6 +10,7 @@ import androidx.wear.compose.navigation.SwipeDismissableNavHost
 import androidx.wear.compose.navigation.composable
 import androidx.wear.compose.navigation.rememberSwipeDismissableNavController
 import com.rakaa.wear.debug.debugRoutes
+import com.rakaa.wear.detection.PrayerType
 import com.rakaa.wear.ui.screens.HistoryScreen
 import com.rakaa.wear.ui.screens.OnboardingScreen
 import com.rakaa.wear.ui.screens.SessionScreen
@@ -18,12 +19,13 @@ import com.rakaa.wear.ui.screens.StartScreen
 import com.rakaa.wear.ui.screens.SummaryScreen
 
 @Composable
-fun RakaaNavHost() {
+fun RakaaNavHost(tilePrayerTypeExtra: String? = null) {
     val navController = rememberSwipeDismissableNavController()
     // m4-03: lands directly back on the live Session screen if one's already
     // running (e.g. Ongoing Activity tap after the OS backgrounded the
     // Activity), instead of always starting cold on Start.
     val startupViewModel: AppStartupViewModel = hiltViewModel()
+    val startDestination = startDestination(startupViewModel.startDestination, tilePrayerTypeExtra)
 
     // m4-02: swipe-to-dismiss is blocked specifically on the Session screen --
     // Ongoing Activity (m4-03) is the intended recovery path instead, per
@@ -35,7 +37,7 @@ fun RakaaNavHost() {
 
     SwipeDismissableNavHost(
         navController = navController,
-        startDestination = startupViewModel.startDestination,
+        startDestination = startDestination,
         userSwipeEnabled = userSwipeEnabled,
     ) {
         composable(RakaaDestination.Start.route) {
@@ -83,3 +85,33 @@ fun RakaaNavHost() {
         debugRoutes(navController)
     }
 }
+
+/**
+ * m5-05: [tilePrayerTypeExtra] is the quick-start tile's own launch, read
+ * from `MainActivity`'s launching Intent (not a nav-graph arg -- there's no
+ * `NavHost` yet at this point). Takes [AppStartupViewModel.startDestination]'s
+ * plain `String` result rather than the ViewModel itself, deliberately -- a
+ * pure function of two strings is directly unit-testable (see
+ * `RakaaNavHostTest`) without needing a real ViewModel/Hilt/SessionRepository
+ * in the test, and that ViewModel's own already-tested "already running"
+ * logic (m4-03) stays completely untouched by this story.
+ *
+ * A real running session ([runningSessionDestination] not already
+ * [RakaaDestination.Start]'s route) always wins over a fresh tile tap -- both
+ * land on a session route either way, but preferring the live one reflects
+ * the app's true current state rather than silently discarding it.
+ *
+ * `internal`, not `private`, purely so the test above can call it directly.
+ */
+internal fun startDestination(
+    runningSessionDestination: String,
+    tilePrayerTypeExtra: String?,
+): String =
+    if (runningSessionDestination != RakaaDestination.Start.route) {
+        runningSessionDestination
+    } else {
+        tilePrayerTypeExtra
+            ?.let { runCatching { PrayerType.valueOf(it) }.getOrNull() }
+            ?.let(::sessionRoute)
+            ?: RakaaDestination.Start.route
+    }

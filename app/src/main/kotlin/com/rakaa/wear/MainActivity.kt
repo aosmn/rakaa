@@ -5,6 +5,7 @@ import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import com.google.android.horologist.compose.layout.AppScaffold
+import com.rakaa.wear.navigation.EXTRA_TILE_PRAYER_TYPE
 import com.rakaa.wear.navigation.RakaaNavHost
 import com.rakaa.wear.session.SessionButtonSignal
 import com.rakaa.wear.ui.theme.RakaaTheme
@@ -21,7 +22,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             RakaaTheme {
                 AppScaffold {
-                    RakaaNavHost()
+                    RakaaNavHost(tilePrayerTypeExtra = intent.getStringExtra(EXTRA_TILE_PRAYER_TYPE))
                 }
             }
         }
