@@ -121,22 +121,12 @@ fun SessionScreen(
 
     Box(modifier = Modifier.fillMaxSize()) {
         Box(modifier = Modifier.fillMaxSize().consumeAllTouches()) {
-            if (ambientModeManager.currentAmbientMode is AmbientMode.Ambient) {
-                AmbientSessionContent(
-                    rakaaCount = running?.rakaaCount ?: 0,
-                    sajdasInCurrentRakaa = running?.sajdasInCurrentRakaa ?: 0,
-                    numeralDimGray = ambientDimGray,
-                )
-            } else {
-                Column(
-                    modifier = Modifier.fillMaxSize(),
-                    verticalArrangement = Arrangement.Center,
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Text(text = "${running?.rakaaCount ?: 0}")
-                    Text(text = "rakaa")
-                }
-            }
+            SessionDisplay(
+                rakaaCount = running?.rakaaCount ?: 0,
+                sajdasInCurrentRakaa = running?.sajdasInCurrentRakaa ?: 0,
+                ambient = ambientModeManager.currentAmbientMode is AmbientMode.Ambient,
+                ambientDimGray = ambientDimGray,
+            )
         }
 
         // Declared after (renders on top of) the touch-locked content above,
@@ -202,39 +192,47 @@ private fun Modifier.consumeAllTouches(): Modifier =
     }
 
 /**
- * `DESIGN-WEAROS.md` §2: near-black background, one dim numeral, two small
- * sajda-progress dots below it, nothing else -- no label, no chip, no
- * animation. [numeralDimGray] is the persisted setting (m5-07,
- * `SessionViewModel.ambientDimGray`) rather than a hardcoded value, but the
- * default it resolves to when unset is unchanged from before this story
- * (0xFF666666 — deliberately low-luminance either way). The dots derive
- * their own color from [numeralDimGray] but floor it at [MIN_DOT_GRAY]
- * (m5-07 on-device follow-up, 2026-08-17) -- deliberately decoupled from the
- * numeral's own dimness so a worshipper who picks the dimmest numeral preset
- * doesn't also make the dots unreadable; the numeral's much larger
- * `display1` glyph stays legible at that gray in a way two 6dp-scale dots
- * did not, per the real on-device "almost invisible" report.
+ * The one persistent session display (m5-09) -- rendered identically in
+ * ambient and interactive mode, differing only in color/brightness, so the
+ * numeral+dots no longer visibly change layout on every ambient⇄interactive
+ * transition the way this screen's old separate `"N" / "rakaa"` interactive
+ * text did (found on real use, 2026-08-18; see this story's notes). One dim
+ * numeral, two small sajda-progress dots below it, nothing else -- no label,
+ * no chip, no animation, per `DESIGN-WEAROS.md` §2.
+ *
+ * [ambient] selects both the palette and which color [ambientDimGray]
+ * actually drives: true black background + the persisted dim-gray setting
+ * (m5-07, `SessionViewModel.ambientDimGray`; unchanged default 0xFF666666)
+ * in ambient, or the app's own themed near-black background + full-brightness
+ * `onBackground` in interactive -- never a mix of the two. The dots floor
+ * ambient brightness at [MIN_DOT_GRAY] (m5-07 on-device follow-up,
+ * 2026-08-17) -- deliberately decoupled from the numeral's own dimness so a
+ * worshipper who picks the dimmest numeral preset doesn't also make the dots
+ * unreadable; interactive mode has no such floor to apply since it's already
+ * full brightness.
  */
 @Composable
-private fun AmbientSessionContent(
+private fun SessionDisplay(
     rakaaCount: Int,
     sajdasInCurrentRakaa: Int,
-    numeralDimGray: Int,
+    ambient: Boolean,
+    ambientDimGray: Int,
 ) {
+    val numeralColor = if (ambient) ambientDimGray.toDimColor() else MaterialTheme.colors.onBackground
+    val dotColor = if (ambient) maxOf(ambientDimGray, MIN_DOT_GRAY).toDimColor() else MaterialTheme.colors.onBackground
+    val background = if (ambient) Color.Black else MaterialTheme.colors.background
+
     Box(
-        modifier = Modifier.fillMaxSize().background(Color.Black),
+        modifier = Modifier.fillMaxSize().background(background),
         contentAlignment = Alignment.Center,
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
                 text = "$rakaaCount",
-                color = numeralDimGray.toDimColor(),
+                color = numeralColor,
                 style = MaterialTheme.typography.display1.copy(fontSize = NumeralFontSize),
             )
-            SajdaDots(
-                filledCount = sajdasInCurrentRakaa,
-                color = maxOf(numeralDimGray, MIN_DOT_GRAY).toDimColor(),
-            )
+            SajdaDots(filledCount = sajdasInCurrentRakaa, color = dotColor)
         }
     }
 }

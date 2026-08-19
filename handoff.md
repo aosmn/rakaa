@@ -6,7 +6,7 @@ A Wear OS app that counts sajdas/rakaas from wrist motion during prayer, silence
 
 ## Where things stand
 
-**Epics M0–M4 are done. M5 (onboarding, calibration & surfaces) is in progress: 5/9 stories done (`m5-02` just closed out, verified on-device), the rest open or blocked. `m5-07`'s ambient-dots follow-up is resolved and user-confirmed on-device.**
+**Epics M0–M4 are done. M5 (onboarding, calibration & surfaces) is in progress: 6/9 stories done (`m5-02` and `m5-09` just closed out, both verified on-device), the rest open or blocked. `m5-07`'s ambient-dots follow-up is resolved and user-confirmed on-device.**
 
 ## ✅ Closed: `m5-02` (DND onboarding deep-link) — verified on-device 2026-08-19
 
@@ -17,6 +17,12 @@ Two real on-device findings from the original implementation pass, both fixed in
 2. **The dialog's content overflowed the round screen** — fixed with `ScalingLazyColumn`, this app's own already-proven round-screen-scrollable pattern.
 
 Confirmed on-device: fallback copy renders correctly (screenshotted), scrolls without clipping, "Got it" proceeds into the session, and a second prayer-chip tap doesn't re-show the dialog. All three ACs ticked in `docs/stories/m5-02-dnd-onboarding.md` and `docs/stories/README.md`.
+
+## ✅ Closed: `m5-09` (persistent numeral + dots) — verified on-device 2026-08-19
+
+`SessionScreen.kt`'s ambient-only `AmbientSessionContent` renamed to `SessionDisplay` and parameterized by `ambient: Boolean`; the old separate interactive `"$rakaaCount"` + static `"rakaa"` label layout was deleted and replaced with a call to the same composable. Only numeral/dot/background color differ now — ambient keeps its existing `ambientDimGray`/`MIN_DOT_GRAY` logic, interactive resolves to full-brightness `MaterialTheme.colors.onBackground` over the app's themed near-black background.
+
+On-device verification hit a real snag worth knowing about: this test device's Always-On Display is off at the OS level (`m4-06`'s pre-existing, known gap), so the system never grants the app an ambient state under normal conditions — the screen just sleeps. Worked around it by force-enabling with `adb shell settings put global ambient_enabled 1` (the same technique `m4-06`'s addendum already flagged as temporarily effective before Samsung's power management reverts it), which was enough to actually screenshot a real ambient render and confirm identical numeral/dot position, size, and spacing against the interactive screenshot — no layout jump. Touch-lock and the bottom-edge manual-end zone were both re-confirmed unaffected (mid-screen tap did nothing; long-press ended the session cleanly into Summary). Reverted `ambient_enabled` back to `0` afterward. All five ACs ticked in `docs/stories/m5-09-persistent-numeral-and-dots.md` and `docs/stories/README.md`.
 
 | Epic | Status |
 |---|---|
@@ -40,15 +46,11 @@ Confirmed on-device: fallback copy renders correctly (screenshotted), scrolls wi
 | m5-06 ACTIVITY_RECOGNITION permission | ✅ done, committed — verified on-device |
 | m5-07 ambient sajda dots + dimness | ✅ done, committed — **on-device visibility finding resolved and user-confirmed (2026-08-18), see below** |
 | m5-08 onboarding step feedback | ⬜ open |
-| m5-09 persistent numeral + dots (ambient/interactive) | ⬜ open — new, not yet implemented |
+| m5-09 persistent numeral + dots (ambient/interactive) | ✅ done, committed, **verified on-device** (2026-08-19) |
 
 ## ✅ Resolved: ambient sajda dots barely visible
 
 `m5-07` landed two dots below the ambient rakaa numeral showing sajda progress within the current rakaa. First on-device pass came back "almost invisible." Fixed across three further real on-device iteration passes: `DotSize` 6dp → 10dp → 16dp → 24dp, `EMPTY_DOT_ALPHA` 0.25 → 0.45, a new `MIN_DOT_GRAY` (0x66) floor decoupling dot brightness from the numeral's own configurable dimness (so the dimmest numeral preset can't drag the dots below legibility too), and an explicit `NumeralFontSize` (60sp, up from `display1`'s 40sp default) added along the way after a request for a bigger numeral too. **User-confirmed on-device (2026-08-18): sizing now looks good.** Details in `m5-07`'s story file addendum.
-
-## 🟡 Open right now: `m5-09`, new story — persistent numeral+dots across ambient/interactive
-
-While checking the dots fix above, found that the interactive (screen-on) Session screen still renders a completely different, independently-styled layout (`"$rakaaCount"` + a static `"rakaa"` label, full brightness, no dots) than the ambient screen's numeral+dots. Every ambient⇄interactive transition mid-session swaps between these two designs, reading as the count "appearing and disappearing" rather than one persistent display that just changes brightness. Scoped as `m5-09` (`docs/stories/m5-09-persistent-numeral-and-dots.md`): unify both branches around one shared numeral+dots composable, differing only in color; drop the standalone `"rakaa"` label. `DESIGN-WEAROS.md` §2 already updated to reflect this as a confirmed decision. Not yet implemented — unblocked, ready to pick up.
 
 ## What's built so far
 
@@ -56,7 +58,8 @@ While checking the dots fix above, found that the interactive (screen-on) Sessio
 - **Live session** (`app`): foreground `SessionService` with wake lock, DND save/set/restore (persisted before change, restored in `finally`), Start → Session → Summary flow, ambient mode with dimmed numeral + sajda-progress dots, touch lock + swipe-dismiss block during a session, walk-away/button/timeout session ending (plus an on-screen bottom-edge long-press fallback since the hardware stem button never reaches the app on this OEM), Ongoing Activity notification pin.
 - **Haptics** (`HapticsController`): sajda tick, rakaa-count pulse, final-rakaa cue — real `Vibrator` API. The rakaa-count tap was lengthened (80ms → 160ms, 120ms → 200ms without amplitude control) after real on-device feedback that rakaa 1's single tap read too close to the sajda tick; the texture contrast itself (faint/short vs firm/longer) is now confirmed working.
 - **Settings** (`m5-03`): haptic-mode chip (Off/Count/FinalCue), independent sajda-tick toggle, inactivity-timeout preset, ambient-dimness preset, re-run-calibration entry point — all persisted via `SettingsProto`/`SettingsRepository`. Also closed a known gap from `m4-05` (sensor batching latency now actually switches based on whether haptics are on) and made the inactivity timeout configurable end-to-end. Verified on-device.
-- **Ambient sajda dots + dimness** (`m5-07`): user-confirmed on-device — see the resolved item above. Interactive-mode's still-separate "N / rakaa" text layout, found while checking this, is now tracked as `m5-09`.
+- **Ambient sajda dots + dimness** (`m5-07`): user-confirmed on-device — see the resolved item above.
+- **Persistent numeral + dots** (`m5-09`): interactive and ambient Session screens now share one `SessionDisplay` composable, differing only in color — no more separate "N / rakaa" text layout swapping in on every ambient⇄interactive transition. Verified on-device.
 - **Calibration wizard** (`m5-01`): practice sujood/ruku capture → averaged profile → persisted via `core-data` DataStore, used by `SessionService` when present, falling back to the shared default otherwise.
 - **DND onboarding deep-link** (`m5-02`): one-time gate ahead of `m4-06`'s AOD notice, checks `isNotificationPolicyAccessGranted` and deep-links to notification-policy settings; falls back to a no-"Enable" dialog on OEMs (like the test SM-R900) with no such settings activity at all. Verified on-device.
 - **Debug-only detection diagnostics**: `SessionService` now logs every window's posture classification (posture + confidence) and every confirmed `PrayerEvent`, gated by `BuildConfig.DEBUG` — added after a real field report (see below) exposed that there was previously zero way to diagnose a live miscount after the fact.
@@ -77,10 +80,11 @@ While checking the dots fix above, found that the interactive (screen-on) Sessio
 - A Samsung Galaxy Watch (SM-R900) is paired over Wi-Fi debugging (`adb devices -l` should show `adb-RFAT73J3KNP-...`). The transport ID changes across reconnects but the device ID stays stable; if it's a new session or the pairing expired, re-pair via the watch's Developer Options → Wireless debugging.
 - No `sdkmanager`/`avdmanager`/Wear system image on this machine — no Wear emulator; all on-device verification uses the real paired watch.
 - Launch the installed app with `adb shell am start -n com.rakaa.wear/.MainActivity`, **not** `adb shell monkey -p com.rakaa.wear -c android.intent.category.LAUNCHER 1` — the latter was used casually earlier in this project's on-device testing and turned out to inject one *random* UI event alongside the launch (that's what the trailing `1` argument means to `monkey`), not just open the app cleanly. Real, confirmed source of confusing "the prompt doesn't show up" symptoms during `m5-02`'s testing.
+- **To visually test ambient-mode UI on this device**, `adb shell settings put global ambient_enabled 1` temporarily forces Always-On Display on (it's off by default at the OS level here, `m4-06`'s known gap) long enough to screenshot a real ambient render instead of the screen just sleeping — confirmed working again for `m5-09`'s verification. Revert with `... ambient_enabled 0` when done; it may also revert on its own (Samsung power management, per `m4-06`'s addendum).
 - This project has repeatedly found (and fixed) real `kotlinx-coroutines-test` scoping hazards — a leaked `viewModelScope`/`DataStore` internal scope across test methods in the same JVM fork surfacing as `UncaughtExceptionsBeforeTest` in a *different*, unrelated test. If a new test touching real DataStore/ViewModel coroutines is flaky only when run as part of the full suite (not in isolation), this is the first thing to suspect — see `SettingsRepositoryTest`/`SettingsViewModelTest`/`SessionViewModelTest`'s own doc comments for the established fix pattern (explicit scope, cancelled in `tearDown`; `runBlocking` instead of `runTest` if the flakiness is a noise-attribution issue with `SessionServiceTest` specifically).
 
 ## How to resume implementation work
 
 Each story in `docs/stories/` is self-contained. To pick one up: `/implement-story <story-id>` (e.g. `/implement-story m5-04-history-screen`). The skill definition is at `.claude/skills/implement-story/SKILL.md` — it reads the story, checks dependencies, writes tested code respecting the module boundaries in `PLAN.md`, and closes the loop by ticking boxes in the story file and `docs/stories/README.md`.
 
-Reasonable next pick: `m5-09` (persistent numeral+dots — small, contained, real user-facing gap found while closing out `m5-07`), `m5-04` (history screen), or `m5-05`/`m5-08` — all independent, open, unblocked.
+Reasonable next pick: `m5-04` (history screen), `m5-05` (quick-start tile), or `m5-08` (onboarding step feedback) — all independent, open, unblocked.
