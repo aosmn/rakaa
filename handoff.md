@@ -1,24 +1,22 @@
 # Rakaa for Wear OS — Handoff
 
-_Last updated: 2026-08-18_
+_Last updated: 2026-08-19_
 
 A Wear OS app that counts sajdas/rakaas from wrist motion during prayer, silences the watch, and stays invisible until the worshipper needs to glance at it. Full product/architecture context: [docs/DESIGN.md](docs/DESIGN.md), [docs/DESIGN-WEAROS.md](docs/DESIGN-WEAROS.md), [docs/PLAN.md](docs/PLAN.md). Backlog: [docs/stories/README.md](docs/stories/README.md).
 
 ## Where things stand
 
-**Epics M0–M4 are done. M5 (onboarding, calibration & surfaces) is in progress: 4/9 stories done, `m5-02` mid-implementation and paused (see "Resume here" below), the rest open or blocked. `m5-07`'s ambient-dots follow-up is resolved and user-confirmed on-device.**
+**Epics M0–M4 are done. M5 (onboarding, calibration & surfaces) is in progress: 5/9 stories done (`m5-02` just closed out, verified on-device), the rest open or blocked. `m5-07`'s ambient-dots follow-up is resolved and user-confirmed on-device.**
 
-## 🔴 Resume here: `m5-02` (DND onboarding deep-link) — paused mid on-device verification
+## ✅ Closed: `m5-02` (DND onboarding deep-link) — verified on-device 2026-08-19
 
-Session was interrupted (user had to go) right after a fresh reinstall, before the current code could be visually confirmed on the real watch. Code compiles, lints, and unit-tests clean, but **no AC is ticked yet — don't assume this is done.**
+Resumed and finished. First reconnect attempt found the device wasn't actually in a fresh state (`dnd_notice_shown` was already persisted `true` from prior testing, so the gate silently no-op'd) — reset with `adb shell pm clear com.rakaa.wear` for a genuinely clean run before re-verifying. **Note for future on-device retesting of onboarding gates: a plain reinstall over the same package doesn't necessarily clear `SharedPreferences`; `pm clear` does.**
 
-What's built: a DND onboarding gate in `StartScreen.kt` (new `rememberDndOnboardingGate` composable, sequenced first in the existing pre-session dialog chain, ahead of `m4-06`'s AOD notice), a new `DndAccessCheck` object, and its test.
+Two real on-device findings from the original implementation pass, both fixed in code and now confirmed:
+1. **This watch (Samsung Galaxy Watch SM-R900, One UI Watch/API 36) has no activity for `ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS` at all** — confirmed independently via `adb shell am start -a android.settings.NOTIFICATION_POLICY_ACCESS_SETTINGS` ("unable to resolve Intent") — a real device/OEM gap, not an app bug. Dialog now checks `Intent.resolveActivity` up front and shows a no-"Enable"-button fallback ("This watch doesn't offer a way to grant notification-policy access...") with a single "Got it" when it's unavailable, plus a `try/catch` around the actual launch as defense-in-depth.
+2. **The dialog's content overflowed the round screen** — fixed with `ScalingLazyColumn`, this app's own already-proven round-screen-scrollable pattern.
 
-Two real on-device findings along the way, both fixed in code but **not yet re-verified visually**:
-1. **This watch (Samsung Galaxy Watch SM-R900, One UI Watch/API 36) has no activity for `ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS` at all** — confirmed independently via `adb shell am start -a android.settings.NOTIFICATION_POLICY_ACCESS_SETTINGS` ("unable to resolve Intent") — a real device/OEM gap, not an app bug. First implementation crashed on tapping "Enable" because of this. Fixed: the dialog now checks `Intent.resolveActivity` up front and shows a no-"Enable"-button fallback ("This watch doesn't offer a way to grant notification-policy access...") with a single "Got it" when it's unavailable, plus a `try/catch` around the actual launch as defense-in-depth.
-2. **The dialog's content overflowed the round screen** and wasn't reliably scrollable — two follow-up attempts with a plain `Modifier.verticalScroll` `Column` (center-then-top-aligned) both still clipped in different ways. Settled on `ScalingLazyColumn`, this app's own already-proven round-screen-scrollable pattern.
-
-**To resume:** a fresh install is already on the device (all app state cleared). Launch cleanly — `adb shell am start -n com.rakaa.wear/.MainActivity`, **not** `monkey` (see the environment note below on why). Tap a prayer chip and confirm: the dialog shows with the no-"Enable" fallback copy, is fully scrollable/reachable, "Got it" proceeds into the session, and a second prayer tap doesn't re-show it. Only then tick `m5-02`'s three ACs and update `docs/stories/README.md`. Full detail in `docs/stories/m5-02-dnd-onboarding.md`'s implementation notes.
+Confirmed on-device: fallback copy renders correctly (screenshotted), scrolls without clipping, "Got it" proceeds into the session, and a second prayer-chip tap doesn't re-show the dialog. All three ACs ticked in `docs/stories/m5-02-dnd-onboarding.md` and `docs/stories/README.md`.
 
 | Epic | Status |
 |---|---|
@@ -35,7 +33,7 @@ Two real on-device findings along the way, both fixed in code but **not yet re-v
 | Story | Status |
 |---|---|
 | m5-01 calibration wizard | ✅ done, committed — not yet verified on-device |
-| m5-02 DND onboarding deep-link | 🔶 in progress, paused — code written, not yet on-device confirmed, see "Resume here" above |
+| m5-02 DND onboarding deep-link | ✅ done, committed, **verified on-device** (2026-08-19) |
 | m5-03 Settings screen | ✅ done, committed, **verified on-device** (2026-08-16) |
 | m5-04 history screen | ⬜ open |
 | m5-05 quick-start tile | ⬜ open |
@@ -60,6 +58,7 @@ While checking the dots fix above, found that the interactive (screen-on) Sessio
 - **Settings** (`m5-03`): haptic-mode chip (Off/Count/FinalCue), independent sajda-tick toggle, inactivity-timeout preset, ambient-dimness preset, re-run-calibration entry point — all persisted via `SettingsProto`/`SettingsRepository`. Also closed a known gap from `m4-05` (sensor batching latency now actually switches based on whether haptics are on) and made the inactivity timeout configurable end-to-end. Verified on-device.
 - **Ambient sajda dots + dimness** (`m5-07`): user-confirmed on-device — see the resolved item above. Interactive-mode's still-separate "N / rakaa" text layout, found while checking this, is now tracked as `m5-09`.
 - **Calibration wizard** (`m5-01`): practice sujood/ruku capture → averaged profile → persisted via `core-data` DataStore, used by `SessionService` when present, falling back to the shared default otherwise.
+- **DND onboarding deep-link** (`m5-02`): one-time gate ahead of `m4-06`'s AOD notice, checks `isNotificationPolicyAccessGranted` and deep-links to notification-policy settings; falls back to a no-"Enable" dialog on OEMs (like the test SM-R900) with no such settings activity at all. Verified on-device.
 - **Debug-only detection diagnostics**: `SessionService` now logs every window's posture classification (posture + confidence) and every confirmed `PrayerEvent`, gated by `BuildConfig.DEBUG` — added after a real field report (see below) exposed that there was previously zero way to diagnose a live miscount after the fact.
 - **Golden-trace regression suite**: 12 real recorded prayer traces (1 person, both-ish conditions on right wrist), each asserted against a hand-verified exact event sequence — the project's real safety net against detection-pipeline regressions.
 
@@ -84,4 +83,4 @@ While checking the dots fix above, found that the interactive (screen-on) Sessio
 
 Each story in `docs/stories/` is self-contained. To pick one up: `/implement-story <story-id>` (e.g. `/implement-story m5-04-history-screen`). The skill definition is at `.claude/skills/implement-story/SKILL.md` — it reads the story, checks dependencies, writes tested code respecting the module boundaries in `PLAN.md`, and closes the loop by ticking boxes in the story file and `docs/stories/README.md`.
 
-Reasonable next pick: **finish `m5-02` first** — it's mid-implementation, not a fresh pick (see "Resume here" above). After that: `m5-09` (persistent numeral+dots — small, contained, real user-facing gap found while closing out `m5-07`), `m5-04` (history screen), or `m5-05`/`m5-08` — all independent, open, unblocked.
+Reasonable next pick: `m5-09` (persistent numeral+dots — small, contained, real user-facing gap found while closing out `m5-07`), `m5-04` (history screen), or `m5-05`/`m5-08` — all independent, open, unblocked.

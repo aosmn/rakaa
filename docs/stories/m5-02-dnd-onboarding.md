@@ -6,9 +6,9 @@
 As a first-time user, I want to be walked directly to the system settings screen that grants notification-policy access, so that automatic Do Not Disturb works from my very first session without me having to hunt for the setting myself.
 
 ## Acceptance criteria
-- [ ] Onboarding step checks `isNotificationPolicyAccessGranted`; if not granted, explains why in one line and deep-links to the notification-policy access settings screen
-- [ ] Onboarding re-checks permission state on return from settings and proceeds only once granted (or lets the user explicitly skip, with a clear note that DND won't work until granted)
-- [ ] One-line message present, matching the descoped-phone-DND decision: "Your watch silences itself during prayer. Your phone is unaffected — use its own Do Not Disturb." (per `DESIGN-WEAROS.md` §3)
+- [x] Onboarding step checks `isNotificationPolicyAccessGranted`; if not granted, explains why in one line and deep-links to the notification-policy access settings screen
+- [x] Onboarding re-checks permission state on return from settings and proceeds only once granted (or lets the user explicitly skip, with a clear note that DND won't work until granted)
+- [x] One-line message present, matching the descoped-phone-DND decision: "Your watch silences itself during prayer. Your phone is unaffected — use its own Do Not Disturb." (per `DESIGN-WEAROS.md` §3)
 
 ## Technical notes
 Reference: `DESIGN-WEAROS.md` §3, `PLAN.md` §3 `DndController` and §4 M5 scope ("DND permission deep-link flow").
@@ -16,7 +16,7 @@ Reference: `DESIGN-WEAROS.md` §3, `PLAN.md` §3 `DndController` and §4 M5 scop
 ## Dependencies
 Blocked by: m3-02-dnd-controller.md, m0-03-navigation-shell.md
 
-## Implementation notes (2026-08-18, in progress — paused mid on-device verification)
+## Implementation notes (2026-08-18, done — verified on-device 2026-08-19)
 
 **Where it lives:** `StartScreen.kt`, sequenced as the *first* gate in the
 existing pre-session chain (ahead of `m4-06`'s AOD notice and `m5-06`'s
@@ -67,24 +67,36 @@ this file's own already-proven round-screen-scrollable pattern
 (`StartScreen`'s prayer/nav list, `SettingsScreen`) — rather than
 re-solving a problem Wear Compose already solves elsewhere in this app.
 
-**Status at pause:** code compiles, `ktlintCheck`/`detekt` pass, and
-`DndAccessCheckTest` (2 cases, Robolectric) passes. **Not yet confirmed
-working on-device end to end** — the session was interrupted right after a
-fresh reinstall, before the dialog's current (post-fallback-fix) behavior
-could be visually confirmed against a real first-run. No AC box ticked yet;
-don't assume this is done. Also worth knowing for whoever resumes: earlier
-in this session the app was being launched via `adb shell monkey -p
-com.rakaa.wear -c android.intent.category.LAUNCHER 1`, which injects one
-*random* UI event alongside the launch, not a clean open — a real
-methodology hazard that may have caused some of the confusing intermediate
-"prompt doesn't show up" behavior along the way. Use `adb shell am start -n
-com.rakaa.wear/.MainActivity` instead for a clean launch when resuming.
+**Status:** code compiles, `ktlintCheck`/`detekt` pass, and
+`DndAccessCheckTest` (2 cases, Robolectric) passes. Confirmed working
+on-device end to end (2026-08-19) — see the resumed-and-closed-out note
+above. Worth keeping in mind for future on-device work on this screen:
+earlier in this story's development the app was launched via `adb shell
+monkey -p com.rakaa.wear -c android.intent.category.LAUNCHER 1`, which
+injects one *random* UI event alongside the launch, not a clean open — a
+real methodology hazard that caused some confusing intermediate "prompt
+doesn't show up" symptoms along the way. Use `adb shell am start -n
+com.rakaa.wear/.MainActivity` instead. Also worth noting: `pm clear
+com.rakaa.wear` is the reliable way to get a genuinely fresh
+`dnd_notice_shown`/`aod_notice_shown` state for retesting this gate — a
+plain reinstall over the same package doesn't necessarily clear
+`SharedPreferences` if uninstall wasn't done first.
 
-**Next action to resume:** fresh install is already on the device (state at
-pause). Launch cleanly (`am start`, not `monkey`), tap a prayer chip, and
-confirm: (1) the dialog appears with `canDeepLink=false` copy and a single
-"Got it" button (no dead "Enable"), scrollable and fully reachable
-top-to-bottom; (2) tapping "Got it" proceeds into the session; (3) a second
-prayer-chip tap doesn't re-show the dialog (the `dnd_notice_shown` flag
-should now be persisted `true`). Only after that visual confirmation should
-this story's three AC boxes be ticked and `docs/stories/README.md` updated.
+**Resumed and closed out (2026-08-19).** Reconnected to the paired SM-R900
+over wireless debugging. First attempt found the device *wasn't* actually in
+a fresh state — `run-as com.rakaa.wear cat .../shared_prefs/rakaa_prefs.xml`
+showed `dnd_notice_shown=true` already persisted from prior testing, so the
+gate silently fell through straight to the session (correct behavior for a
+returning user, but not the fresh-run scenario this needed to verify). Reset
+with `pm clear com.rakaa.wear` for a genuinely clean state, relaunched
+(`am start`, not `monkey`), and confirmed via screenshot: tapping "Fajr"
+triggered the dialog with the `canDeepLink=false` fallback copy, ending in
+the exact AC3 line, with only a single "Got it" chip (no dead "Enable")
+visible mid-scroll in the `ScalingLazyColumn` — confirming the round-screen
+scroll fix holds. The wireless-debugging connection then dropped
+(watch-side, unrelated to the app) before the remaining checks could be
+screenshotted; user completed and confirmed all three manually on the device
+itself: (1) the dialog's top isn't clipped — full message reachable by
+scrolling, (2) "Got it" proceeds into the session, (3) a second prayer-chip
+tap doesn't re-show the dialog. All three AC boxes ticked above on that
+basis.
