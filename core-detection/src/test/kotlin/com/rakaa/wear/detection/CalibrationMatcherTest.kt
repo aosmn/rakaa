@@ -95,6 +95,54 @@ class CalibrationMatcherTest {
         assertEquals(Posture.SUJOOD, result.posture)
     }
 
+    @Test
+    fun `a window past MATCH_THRESHOLD but within MATCH_MARGIN of a negative example is rejected, not confirmed`() {
+        // A 60% sujood / 40% jalsa blend of the two normalized centroids: sim_sujood
+        // (~0.9417, verified by hand) clears MATCH_THRESHOLD and is nominally ahead of
+        // sim_jalsa (~0.9369) -- the pre-m7-03 dominance check alone would have accepted
+        // this as SUJOOD -- but the lead is only ~0.0048, under MATCH_MARGIN (0.005).
+        // Exactly the razor-thin-lead shape the real field incident (see MATCH_MARGIN's
+        // own doc comment) showed ordinary sensor jitter can flip window-to-window.
+        val result =
+            matcher.classify(
+                window(x = 0.690905511608478, y = -0.4459565373301602, z = 0.5263595625508972, variance = 0.001),
+            )
+
+        assertEquals(Posture.OTHER, result.posture)
+    }
+
+    @Test
+    fun `a window past MATCH_THRESHOLD and clear of MATCH_MARGIN still confirms as SUJOOD`() {
+        // Same blend family as above, pushed further toward sujood (70/30 instead of
+        // 60/40): sim_sujood (~0.9512) leads sim_jalsa (~0.9272) by ~0.024, comfortably
+        // past MATCH_MARGIN -- confirms the margin check doesn't over-reject a real,
+        // clearly-separated sujood hold.
+        val result =
+            matcher.classify(
+                window(x = 0.72230327893829, y = -0.4365294756135859, z = 0.49683174452913864, variance = 0.001),
+            )
+
+        assertEquals(Posture.SUJOOD, result.posture)
+    }
+
+    @Test
+    fun `the m7-01 field incident's own thin-margin numbers are rejected`() {
+        // AC2's cited real numbers directly: a window reading 0.9150 against sujood and
+        // 0.9958 against jalsa -- the exact sujood-vs-jalsa/sujood-vs-sujood pair m7-01's
+        // notes measured on the confirmed-bad field-captured centroid. Solved analytically
+        // (not guessed) for the unique window, in this profile's sujood/jalsa plane, that
+        // produces exactly those two similarities. Already caught by the pre-m7-03
+        // dominance check alone (jalsa outright beats sujood here, margin -0.0808) -- this
+        // regression test exists so the story's own cited numbers stay an executable claim,
+        // not just prose in a doc comment.
+        val result =
+            matcher.classify(
+                window(x = 0.5626181818181818, y = -0.4954681818181816, z = 0.6667954545454541, variance = 0.001),
+            )
+
+        assertEquals(Posture.OTHER, result.posture)
+    }
+
     private fun window(
         x: Double,
         y: Double,
