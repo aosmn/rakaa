@@ -68,7 +68,9 @@ class DetectionPipeline(
                     ).also { stateMachine = it }
                 val classification = classifier.classify(window)
                 onWindowClassified(window.windowStartNanos, classification)
-                machine.onPostureClassified(classification.posture).forEach { event -> emit(event) }
+                machine.onPostureClassified(classification.posture, classification.confidence).forEach { event ->
+                    emit(event)
+                }
             }
         }
 }

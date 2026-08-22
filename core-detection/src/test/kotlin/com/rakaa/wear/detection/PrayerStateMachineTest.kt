@@ -274,6 +274,114 @@ class PrayerStateMachineTest {
         assertTrue(events.isEmpty())
     }
 
+    /**
+     * The real 2026-08-22 field incident: two real 2-rakaat Fajr prayers, both missing the
+     * second sajda of both rakaat. Root-caused from the on-device debug log -- a live jalsa
+     * pause between two sajdas produced exactly one `OTHER` window with confidence 0.983
+     * (`CalibrationMatcher` decisively identifying jalsa, not ambiguous noise), sandwiched
+     * between confidently-`SUJOOD` windows -- and the old flicker tolerance silently bridged
+     * it since a single window is well under 0.7s. See `handleOther`'s own doc comment.
+     */
+    @Test
+    fun `a decisive jalsa OTHER window splits a merged double-sajda run -- the 2026-08-22 field incident`() {
+        val clock = FakeClock()
+        val sm = PrayerStateMachine(clock, PrayerType.FAJR)
+
+        val events = mutableListOf<PrayerEvent>()
+        events += hold(sm, clock, Posture.SUJOOD, steps = 3) // sajda 1a confirms
+        clock.advanceSeconds(0.5)
+        // The real field value (21:56:06.228, confidence=0.983) -- a single window, well
+        // within the old 0.7s flicker tolerance, but decisive per m7-09.
+        events += sm.onPostureClassified(Posture.OTHER, confidence = 0.983)
+        events += hold(sm, clock, Posture.SUJOOD, steps = 3) // sajda 1b, a genuinely fresh hold
+
+        assertEquals(
+            listOf(
+                PrayerEvent.SajdaDetected(ordinalInRakaa = 1),
+                PrayerEvent.SajdaDetected(ordinalInRakaa = 2),
+                PrayerEvent.RakaaCompleted(rakaaCount = 1),
+            ),
+            events,
+        )
+    }
+
+    @Test
+    fun `an OTHER window at exactly the decisive threshold ends the run immediately, not tolerantly`() {
+        val clock = FakeClock()
+        val sm = PrayerStateMachine(clock, PrayerType.FAJR)
+
+        val events = mutableListOf<PrayerEvent>()
+        events += hold(sm, clock, Posture.SUJOOD, steps = 3) // sajda 1 confirms
+        clock.advanceSeconds(0.5)
+        events += sm.onPostureClassified(Posture.OTHER, confidence = 0.97) // exactly at the boundary
+        events += hold(sm, clock, Posture.SUJOOD, steps = 3) // a genuinely fresh, independently-confirmed sajda 2
+
+        assertEquals(
+            listOf(
+                PrayerEvent.SajdaDetected(ordinalInRakaa = 1),
+                PrayerEvent.SajdaDetected(ordinalInRakaa = 2),
+                PrayerEvent.RakaaCompleted(rakaaCount = 1),
+            ),
+            events,
+        )
+    }
+
+    /**
+     * Regression replay: [DEFAULT_DECISIVE_OTHER_CONFIDENCE] was originally set to 0.85
+     * (matching `CalibrationMatcher.MATCH_THRESHOLD` directly), and this exact confidence
+     * value (0.9643, the real single-window sensor-noise blip mid-hold in golden trace
+     * `20260815_173044_860` @ t=164.0s) is what caught that as unsafe via the golden-trace
+     * suite before it shipped -- see [DEFAULT_DECISIVE_OTHER_CONFIDENCE]'s own doc comment
+     * for the full story. Comfortably clears 0.85 but must NOT clear the real (0.97) bar.
+     */
+    @Test
+    fun `real sensor-noise confidence from the Asr-trace-2 regression is tolerated, not decisive`() {
+        val clock = FakeClock()
+        val sm = PrayerStateMachine(clock, PrayerType.OPEN)
+
+        val events = mutableListOf<PrayerEvent>()
+        clock.advanceSeconds(0.5)
+        events += sm.onPostureClassified(Posture.SUJOOD) // t=0.5s, run starts
+        clock.advanceSeconds(0.5)
+        events += sm.onPostureClassified(Posture.SUJOOD) // t=1.0s, elapsed 0.5s
+        clock.advanceSeconds(0.5)
+        // t=1.5s, single-window flicker at the real noise value -- must be tolerated exactly
+        // like ordinary ambiguous noise, not end the run. If this were wrongly treated as
+        // decisive, the run would end here and the next SUJOOD call would start a brand-new,
+        // not-yet-confirmed run instead -- producing no event at all in this timeline, a
+        // clearly different (and wrong) outcome from the one asserted below.
+        events += sm.onPostureClassified(Posture.OTHER, confidence = 0.9643)
+        clock.advanceSeconds(0.5)
+        events += sm.onPostureClassified(Posture.SUJOOD) // t=2.0s, elapsed since t=0.5s run start: 1.5s, confirms
+
+        assertEquals(listOf(PrayerEvent.SajdaDetected(ordinalInRakaa = 1)), events)
+    }
+
+    @Test
+    fun `a ruku mid-pair discards the stale half-pair instead of completing a fake rakaa`() {
+        val clock = FakeClock()
+        val sm = PrayerStateMachine(clock, PrayerType.FAJR)
+
+        val events = mutableListOf<PrayerEvent>()
+        events += hold(sm, clock, Posture.SUJOOD, steps = 3) // one confirmed sajda -- pair is half-complete
+        events += hold(sm, clock, Posture.OTHER, steps = 2) // stand up
+        events += hold(sm, clock, Posture.RUKU_LIKE, steps = 3) // a ruku should never legitimately fall here
+        events += hold(sm, clock, Posture.OTHER, steps = 2)
+        events += hold(sm, clock, Posture.SUJOOD, steps = 3) // a fresh sajda after the ruku
+
+        // Without the fix, this second confirmed sajda would wrongly complete a
+        // RakaaCompleted paired across the ruku. With it, the stale half-pair from before
+        // the ruku is discarded, so this is correctly ordinal 1 of a brand-new pair.
+        assertEquals(
+            listOf(
+                PrayerEvent.SajdaDetected(ordinalInRakaa = 1),
+                PrayerEvent.SajdaDetected(ordinalInRakaa = 1),
+            ),
+            events,
+        )
+        assertTrue(events.none { it is PrayerEvent.RakaaCompleted })
+    }
+
     /** Two full rakaat, well clear of every timing threshold, ending exactly at Fajr's expected count. */
     private fun runFullFajrPrayer(
         sm: PrayerStateMachine,

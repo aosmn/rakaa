@@ -14,6 +14,13 @@ package com.rakaa.wear.detection
  *   classifier output flickers to it for a single window even mid-genuine-hold far more
  *   than offline golden-trace replay ever exercised. `RUKU_LIKE` is a genuine, decisive
  *   alternate posture and still resets the run immediately, with no tolerance — unchanged.
+ * - m7-09: that tolerance only covers *ambiguous* `OTHER` — an `OTHER` classification whose
+ *   own reported confidence clears [decisiveOtherConfidence] means a negative example
+ *   (jalsa or lean) positively won the comparison, not mere absence of a match. That's a
+ *   decisive signal exactly like `RUKU_LIKE`, and now ends an in-progress hold immediately
+ *   too, no tolerance — see this class's own doc comment on [decisiveOtherConfidence] for
+ *   the real field incident (two real sajdas of one rakaa silently merging into one held
+ *   posture) this closes.
  * - If posture flickers away from `SUJOOD` and back within < [jalsaGapNanos] of a *confirmed*
  *   sajda's end, it's treated as the same physical sajda continuing (a classification
  *   hiccup, not a real stand-sit-down), so it doesn't confirm a second sajda.
@@ -21,6 +28,12 @@ package com.rakaa.wear.detection
  *   completed pair (sahw, tilawah) still fires [PrayerEvent.SajdaDetected] as ordinal 1 of
  *   the next pair — it just increments the raw count, exactly as the story requires, with
  *   no error/correction event.
+ * - m7-09: a `RUKU_LIKE` run occurring while a sajda pair is only half-complete discards
+ *   that stale half-pair rather than letting a later confirmed sajda complete a fake
+ *   [PrayerEvent.RakaaCompleted] across it — a ruku only ever legitimately precedes *both*
+ *   of a rakaa's sajdas, never falls between them, so seeing one there is itself proof the
+ *   pairing is stale (most likely the real second sajda of that pair got merged into the
+ *   first, per the point above, and the split just never happened decisively enough).
  * - [PrayerEvent.InactivityTimeout] fires once, [inactivityTimeoutNanos] after the last
  *   confirmed sajda (or session start, if none yet) — matches `DESIGN-WEAROS.md` §"no sajda
  *   for N minutes (default 5)"; a long qiyam recitation between sajdas is normal and must
@@ -28,7 +41,11 @@ package com.rakaa.wear.detection
  *
  * Called once per classified window (~every 0.5 s from [WindowFeatureExtractor], so the
  * timeout is checked as a side effect of ordinary posture calls — no separate ticker needed).
+ *
+ * Every constructor param below is its own named, independently-tunable timing constant —
+ * see the companion object for each one's default and derivation.
  */
+@Suppress("LongParameterList")
 class PrayerStateMachine(
     private val clock: Clock,
     private val prayerType: PrayerType,
@@ -36,6 +53,7 @@ class PrayerStateMachine(
     private val jalsaGapNanos: Long = DEFAULT_JALSA_GAP_NANOS,
     private val inactivityTimeoutNanos: Long = DEFAULT_INACTIVITY_TIMEOUT_NANOS,
     private val sujoodFlickerToleranceNanos: Long = DEFAULT_SUJOOD_FLICKER_TOLERANCE_NANOS,
+    private val decisiveOtherConfidence: Double = DEFAULT_DECISIVE_OTHER_CONFIDENCE,
 ) {
     private var sujoodRunStartNanos: Long? = null
     private var sujoodRunConfirmed = false
@@ -47,7 +65,15 @@ class PrayerStateMachine(
     private var timeoutFired = false
     private var prayerCompleted = false
 
-    fun onPostureClassified(posture: Posture): List<PrayerEvent> {
+    /**
+     * [confidence] matters only for [Posture.OTHER] (see [decisiveOtherConfidence]) — defaults
+     * to 0.0 (never decisive) so every `SUJOOD`/`RUKU_LIKE` caller, and any `OTHER` caller that
+     * genuinely has nothing more specific to report, doesn't need to pass it.
+     */
+    fun onPostureClassified(
+        posture: Posture,
+        confidence: Double = 0.0,
+    ): List<PrayerEvent> {
         val now = clock.nowNanos()
         val events = mutableListOf<PrayerEvent>()
 
@@ -58,7 +84,7 @@ class PrayerStateMachine(
 
         when (posture) {
             Posture.SUJOOD -> handleSujood(now, events)
-            Posture.OTHER -> handleOther(now)
+            Posture.OTHER -> handleOther(now, confidence)
             Posture.RUKU_LIKE -> handleRukuLike(now)
         }
 
@@ -93,30 +119,69 @@ class PrayerStateMachine(
     }
 
     /**
-     * `OTHER` is ambiguous ("no confident posture"), not a decisive signal that the person
-     * really stood up — tolerated for up to [sujoodFlickerToleranceNanos] since the last real
-     * `SUJOOD` sample before the run is actually ended, unlike [handleRukuLike]. Deliberately
-     * does *not* call [maybeConfirm] here, even while tolerated: confirmation still strictly
-     * requires an actual `SUJOOD`-classified window, matching the original design contract —
-     * this only buys the run continuity across one ambiguous window, not a second way to
-     * confirm. (An earlier version also confirmed from here; it re-paired a real trailing
-     * post-prayer sajda one window early on some golden traces and missed it on others —
-     * the exact-window a confirmation lands on turns out to matter for those already-fragile,
-     * hand-verified trailing-sajda cases, so this stays conservative.)
+     * `OTHER` is *usually* ambiguous ("no confident posture"), not a decisive signal that the
+     * person really stood up — tolerated for up to [sujoodFlickerToleranceNanos] since the
+     * last real `SUJOOD` sample before the run is actually ended, unlike [handleRukuLike].
+     * Deliberately does *not* call [maybeConfirm] here, even while tolerated: confirmation
+     * still strictly requires an actual `SUJOOD`-classified window, matching the original
+     * design contract — this only buys the run continuity across one ambiguous window, not a
+     * second way to confirm. (An earlier version also confirmed from here; it re-paired a real
+     * trailing post-prayer sajda one window early on some golden traces and missed it on
+     * others — the exact-window a confirmation lands on turns out to matter for those
+     * already-fragile, hand-verified trailing-sajda cases, so this stays conservative.)
+     *
+     * m7-09: [confidence] can also make this call *not* ambiguous. [CalibrationMatcher]
+     * reports a real, meaningful confidence — the winning negative example's own similarity —
+     * whenever a jalsa or lean comparison beats sujood (`>= CalibrationMatcher.MATCH_THRESHOLD`,
+     * 0.85), not just 0.0 or "whatever was closest but still lost." A real field incident
+     * (2026-08-22, two real Fajr prayers, missed second sajdas both times) showed this happen
+     * for real: a live jalsa pause between two sajdas of a rakaa produced exactly one `OTHER`
+     * window with confidence 0.983 sandwiched between confidently-`SUJOOD` windows on either
+     * side. At [sujoodFlickerToleranceNanos]'s ~0.5s live window cadence, one window is well
+     * within tolerance, so the two real sajdas silently merged into a single held run and only
+     * one ever confirmed.
+     *
+     * [decisiveOtherConfidence] is *not* the same as `MATCH_THRESHOLD`, deliberately —
+     * see its own doc comment for why 0.85 alone was tried first and found genuinely unsafe
+     * by a real golden-trace regression (single-window sensor noise, mid-genuine-hold, can
+     * also clear 0.85). A window clearing this higher bar ends the run immediately, no
+     * tolerance, the same as `RUKU_LIKE` already does; a window that doesn't still gets the
+     * ordinary duration-based tolerance above, unchanged.
+     *
+     * Known limitation, not glossed over: this only helps when the classifier's confidence
+     * *does* clear [decisiveOtherConfidence] at least once during the live transition. The
+     * same field incident's second Fajr attempt had a merged run where the intervening jalsa
+     * never produced a single confidently-jalsa-classified window at all (every `OTHER` sample
+     * stayed ambiguous, well under the bar) — durably closing *that* case needs the transition
+     * itself to be more separable, which is `m7-09`'s still-open re-scope-the-wizard's-jalsa-
+     * capture candidate, not a state-machine timing fix.
      */
-    private fun handleOther(now: Long) {
+    private fun handleOther(
+        now: Long,
+        confidence: Double,
+    ) {
         val runStart = sujoodRunStartNanos ?: return
         val lastRealSample = lastSujoodSampleNanos ?: runStart
-        if (now - lastRealSample >= sujoodFlickerToleranceNanos) {
+        val isDecisive = confidence >= decisiveOtherConfidence
+        if (isDecisive || now - lastRealSample >= sujoodFlickerToleranceNanos) {
             endSujoodRun(lastRealSample)
         }
     }
 
-    /** A genuine, decisive alternate posture — always ends an in-progress run immediately, no tolerance. */
+    /**
+     * A genuine, decisive alternate posture — always ends an in-progress run immediately, no
+     * tolerance. m7-09: also discards a stale half-complete sajda pair (see this class's own
+     * doc comment) — a ruku can only legitimately precede *both* of a rakaa's sajdas, so one
+     * arriving with [sajdasInCurrentPair] already at 1 is itself proof that pairing is stale.
+     * A no-op in every normal, correctly-functioning prayer (ruku always starts a fresh rakaa
+     * cycle with [sajdasInCurrentPair] already 0) — only ever has an effect in the anomalous
+     * case this exists to guard against.
+     */
     private fun handleRukuLike(now: Long) {
         if (sujoodRunStartNanos != null) {
             endSujoodRun(now)
         }
+        sajdasInCurrentPair = 0
     }
 
     private fun maybeConfirm(
@@ -169,5 +234,31 @@ class PrayerStateMachine(
         // (observed jitter up to ~530ms) without also bridging two consecutive
         // non-SUJOOD windows (~1000ms+), which is much more likely a real stand-up.
         const val DEFAULT_SUJOOD_FLICKER_TOLERANCE_NANOS = 700_000_000L
+
+        // m7-09: NOT CalibrationMatcher.MATCH_THRESHOLD (0.85) -- an earlier version of this
+        // constant reused that value directly and a real golden-trace sweep caught it as a
+        // real regression before it shipped: a single window of pure sensor jitter, mid-hold
+        // in an otherwise genuine, continuous, correctly-classified sajda (20260815_173044_860
+        // @ t=164.0s), read as OTHER with confidence 0.9643 -- comfortably clearing 0.85, but
+        // not a real jalsa transition at all, just noise. Treating it as decisive wrongly
+        // split one real sajda into two and corrupted that rakaa's pairing -- a genuine
+        // regression the golden suite exists to catch, and did.
+        //
+        // Re-derived properly, matching m7-03's own methodology: scanned all 12 golden traces
+        // for every isolated single-window OTHER classification sandwiched between two
+        // SUJOOD windows (SUJOOD -> OTHER -> SUJOOD) -- the exact shape a single-window
+        // "decisive OTHER" rule reacts to, whether it's real or noise. Across all 12 traces,
+        // exactly one such blip has non-zero confidence at all: the 0.9643 case above; every
+        // other one reads confidence 0.0 (the plain "actively moving" variance gate, nowhere
+        // near decisive). That ceiling sits well below the real field incident's own value
+        // (0.983, `m7-01`'s cited 2026-08-22 field evidence) -- a real, if thin, separating
+        // margin. 0.97 sits with real headroom above the proven noise ceiling (0.9643) while
+        // still comfortably catching the one real signal on record (0.983).
+        //
+        // Same footing as every other tunable in this file: derived from real data, but from
+        // a single real true-positive example and a single real false-positive example --
+        // nowhere near the diversity `m1-03`'s outstanding work would give this. Revisit
+        // against more real field data as it accumulates, not treated as final.
+        const val DEFAULT_DECISIVE_OTHER_CONFIDENCE = 0.97
     }
 }
