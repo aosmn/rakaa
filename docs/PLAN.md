@@ -109,6 +109,10 @@ Calibration wizard (practice sujood ×2 + practice ruku, quality checks: too noi
 Battery bench (exit: ≤5% per 30-min session on Pixel Watch 2 & Galaxy Watch 5+), device matrix pass, Arabic localization + full RTL audit, TalkBack pass on non-session screens, Play listing, closed beta with real-prayer testers, golden-set expansion from beta feedback traces.
 **Exit:** beta cohort reports ≥95% session accuracy without recalibration; no DND-stuck incidents.
 
+### M7 — Sajda detection accuracy hardening ⚠️ correctness gate
+Sequenced ahead of `m6-05`'s actual beta rollout by explicit decision, despite the numbering: real on-device use surfaced two confirmed false-count incidents in one day (a phantom rakaa from a double-counted final tashahhud, and a dropped sajda), both root-caused to the same mechanism — a thin, noise-sensitive cosine-similarity margin between sujood and jalsa/lean that a real wizard capture collapsed almost entirely. Shipping `m6-05`'s beta cohort into that defect would undermine the very ≥95%-accuracy exit criterion the beta exists to validate. Scope: a calibration-wizard capture-quality gate, a wizard-captured (not borrowed-default) jalsa negative example, confidence-margin sajda confirmation (not threshold-only), a data-derived sustained-hold duration, persistent per-session diagnostics, a history-screen check for rakaa-count mismatches (not just odd sajda counts), an offline threshold-tuning/hard-negative harness, and a lightweight pre-session drift check (catching watch-fit drift before a prayer, not just after).
+**Exit:** the two documented 2026-08-19 field incidents are reproduced as regression tests and pass; golden-trace suite still 100%/0-false-rakaat; a bad calibration capture is rejected at capture time, not discovered days later in a live prayer.
+
 **Post-1.0 (from design v1.x):** taraweeh mode, seated profile, opt-in labeled-session recording → TFLite v2, prayer-times tile defaults.
 
 ---

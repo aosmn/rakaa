@@ -2,6 +2,7 @@ package com.rakaa.wear.detection
 
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
 
@@ -55,15 +56,26 @@ fun summarizeCalibrationWindows(windows: List<WindowFeatures>): CalibrationSampl
  * (`m2-03`'s real numbers); deriving a new safety-critical threshold from a
  * single ~2s practice hold would be a real regression risk this function
  * doesn't take.
+ *
+ * [onWindow] sees every window this capture consumes — warmup and captured alike,
+ * in order — so a caller can observe the full settle-into-posture timeline, not
+ * just the final average. Added for the m7-01 on-device investigation into
+ * genuine sujood captures repeatedly reading jalsa-like: whether the captured
+ * windows were a *held* posture or a still-settling descent is exactly the
+ * question the averaged [CalibrationSample] alone can't answer. Pure-Kotlin
+ * callback, no logging here — `core-detection` stays framework-free; the app
+ * layer decides what observing means.
  */
 suspend fun captureCalibrationSample(
     samples: Flow<AccelSample>,
     warmupWindowCount: Int = CALIBRATION_WARMUP_WINDOW_COUNT,
     captureWindowCount: Int = CALIBRATION_CAPTURE_WINDOW_COUNT,
+    onWindow: (WindowFeatures) -> Unit = {},
 ): CalibrationSample {
     val windows =
         WindowFeatureExtractor()
             .extract(GravityEstimator().estimate(samples))
+            .onEach(onWindow)
             .drop(warmupWindowCount)
             .take(captureWindowCount)
             .toList()

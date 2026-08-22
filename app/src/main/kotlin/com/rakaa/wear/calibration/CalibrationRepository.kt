@@ -13,20 +13,29 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Persists the onboarding calibration wizard's (m5-01) result and reassembles a
- * real, usable [CalibrationProfile] from it for [com.rakaa.wear.session.SessionService].
+ * Persists the onboarding calibration wizard's (m5-01, jalsa capture added by
+ * m7-02) result and reassembles a real, usable [CalibrationProfile] from it for
+ * [com.rakaa.wear.session.SessionService].
  *
- * Only [CalibrationProfile.sujoodCentroid]/[CalibrationProfile.rukuCentroid] are
- * ever user-specific here — [loadProfile] always fills in
- * [CalibrationProfile.jalsaCentroid]/[CalibrationProfile.leanCentroid]/
- * [CalibrationProfile.stillnessVarianceThreshold] from [defaultCalibrationProfile]
- * regardless of calibration state. This is a deliberate scope decision, not an
- * oversight: the wizard's own AC only asks for two practice motions (sujood,
- * ruku), the jalsa/lean negative examples were found and fixed later via real
- * cross-trace investigation (`m2-03`'s addenda) that a first-run wizard has no
- * way to reproduce, and re-deriving a new stillness threshold from a single ~2s
- * practice hold would be a real regression risk on a safety-critical value —
- * see [com.rakaa.wear.detection.captureCalibrationSample]'s own doc comment.
+ * m7-02: every centroid a loaded profile carries now comes from the *same*
+ * wizard session — [CalibrationProfile.sujoodCentroid], [CalibrationProfile.rukuCentroid],
+ * and [CalibrationProfile.jalsaCentroid] are all user-specific; no default centroid is
+ * ever mixed in. This replaces an earlier design (m7-01 and before) that filled
+ * jalsa/lean in from [defaultCalibrationProfile] regardless of calibration state —
+ * abandoned after `m7-01`'s on-device addendum found that comparing a fresh capture
+ * against a *different* wearing session's centroid is unreliable on a device where
+ * watch fit can drift (every posture's reading shifts together, so a stale
+ * cross-session reference can land right on top of a live one). [CalibrationProfile.leanCentroid]
+ * stays `null` for every user profile instead — the wizard has no instruction that
+ * elicits a transitional lean the way it elicits a held posture, so there's no
+ * same-session capture to use in its place; see `core-detection`'s `CalibrationMatcher`
+ * for the residual risk that leaves.
+ *
+ * [stillnessVarianceThreshold][CalibrationProfile.stillnessVarianceThreshold] is the one field still
+ * always taken from [defaultCalibrationProfile], unaffected by this story: a ~2s
+ * practice hold's own variance is a fine quality-check signal for the wizard's retry
+ * prompt, but re-deriving a new safety-critical runtime threshold from it would be a
+ * real regression risk — see [com.rakaa.wear.detection.captureCalibrationSample]'s own doc comment.
  */
 @Singleton
 class CalibrationRepository
@@ -35,18 +44,25 @@ class CalibrationRepository
         private val store: DataStore<CalibrationProfileProto>,
     ) {
         /**
-         * `null` sujood/ruku centroids mean "never calibrated" (`recordedAtEpochMillis
-         * == 0`) -- callers fall back to [defaultCalibrationProfile] wholesale in that
-         * case, not just for the two fields this class never sets.
+         * `null` means "no usable calibration, fall back to [defaultCalibrationProfile]
+         * wholesale" — true both for a device that's never been calibrated
+         * (`recordedAtEpochMillis == 0`) and, as of m7-02, for an old-format profile
+         * that predates jalsa capture (`recordedAtEpochMillis != 0` but no
+         * `jalsaCentroid`, detectable via proto3's message-field presence). The second
+         * case is a deliberate decision, not an oversight: a profile without its own
+         * jalsa reference can't support the wizard's same-session separation checks,
+         * and — per `m7-01`'s addendum — silently patching the gap with a different
+         * session's jalsa centroid caused real problems worse than just asking the
+         * user to recalibrate. Prompting re-onboarding is the honest fix.
          */
         suspend fun loadProfile(): CalibrationProfile? {
             val proto = store.data.first()
-            if (proto.recordedAtEpochMillis == 0L) return null
+            if (proto.recordedAtEpochMillis == 0L || !proto.hasJalsaCentroid()) return null
             return CalibrationProfile(
                 sujoodCentroid = proto.sujoodCentroid.toOrientation(),
                 rukuCentroid = proto.rukuCentroid.toOrientation(),
-                jalsaCentroid = defaultCalibrationProfile.jalsaCentroid,
-                leanCentroid = defaultCalibrationProfile.leanCentroid,
+                jalsaCentroid = proto.jalsaCentroid.toOrientation(),
+                leanCentroid = null,
                 stillnessVarianceThreshold = defaultCalibrationProfile.stillnessVarianceThreshold,
             )
         }
@@ -54,11 +70,13 @@ class CalibrationRepository
         suspend fun saveProfile(
             sujoodCentroid: Orientation,
             rukuCentroid: Orientation,
+            jalsaCentroid: Orientation,
         ) {
             store.updateData {
                 calibrationProfileProto {
                     this.sujoodCentroid = sujoodCentroid.toProto()
                     this.rukuCentroid = rukuCentroid.toProto()
+                    this.jalsaCentroid = jalsaCentroid.toProto()
                     recordedAtEpochMillis = System.currentTimeMillis()
                 }
             }

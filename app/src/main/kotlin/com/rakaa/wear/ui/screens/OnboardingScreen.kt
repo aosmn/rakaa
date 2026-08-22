@@ -15,15 +15,18 @@ import com.rakaa.wear.calibration.CalibrationStage
 import com.rakaa.wear.calibration.CalibrationWizardUiState
 import com.rakaa.wear.calibration.CalibrationWizardViewModel
 import com.rakaa.wear.calibration.CapturePhase
+import com.rakaa.wear.calibration.PostureMismatchReason
 import com.rakaa.wear.ui.components.RakaaChip
 
 /**
- * Onboarding calibration wizard (m5-01): two practice sujood holds (a quality
- * check gates each — `CalibrationWizardViewModel` handles the "try snugging
- * your strap" retry), then one practice ruku. Re-runnable any time from
- * `StartScreen`'s nav list (there's no first-run-only gate here) — the AC's
- * "re-runnable later from Settings" once `m5-03` exists is the same screen,
- * just a second entry point into it, not a separate flow.
+ * Onboarding calibration wizard (m5-01, jalsa stage added by m7-02): one
+ * practice jalsa hold, two practice sujood holds, then one practice ruku —
+ * every practice stage's stillness gates and `CalibrationWizardViewModel`'s
+ * posture-mismatch gate handle their own "try snugging your strap"/retry
+ * prompts. Re-runnable any time from `StartScreen`'s nav list (there's no
+ * first-run-only gate here) — the AC's "re-runnable later from Settings" once
+ * `m5-03` exists is the same screen, just a second entry point into it, not a
+ * separate flow.
  *
  * No countdown/progress UI during a capture — [CalibrationWizardViewModel]'s
  * own capture duration (~4s: warmup + real capture, `captureCalibrationSample`'s
@@ -48,7 +51,10 @@ fun OnboardingScreen(
 
         when {
             state.stage == CalibrationStage.DONE -> RakaaChip(text = "Finish", onClick = onFinished)
-            state.phase == CapturePhase.TooNoisy -> RakaaChip(text = "Retry", onClick = { viewModel.onStartTapped() })
+            // TooNoisy and PostureMismatch both retry the same, current stage -- one Retry chip
+            // covers both, same as CalibrationWizardViewModel.onStartTapped() already does.
+            state.phase == CapturePhase.TooNoisy || state.phase is CapturePhase.PostureMismatch ->
+                RakaaChip(text = "Retry", onClick = { viewModel.onStartTapped() })
             state.phase == CapturePhase.Ready -> RakaaChip(text = "Start", onClick = { viewModel.onStartTapped() })
             // Capturing and Saving: no chip -- nothing for the user to tap mid-capture.
         }
@@ -57,6 +63,7 @@ fun OnboardingScreen(
 
 internal fun CalibrationWizardUiState.headline(): String =
     when (stage) {
+        CalibrationStage.JALSA -> "Practice sitting (jalsa)"
         CalibrationStage.SUJOOD_1 -> "Practice sujood (1 of 2)"
         CalibrationStage.SUJOOD_2 -> "Practice sujood (2 of 2)"
         CalibrationStage.RUKU -> "Practice ruku"
@@ -91,11 +98,42 @@ internal fun CalibrationWizardUiState.detail(): String =
         // being down in sujood/ruku, which isn't physically reachable.
         phase == CapturePhase.Capturing -> "Get into position now, then hold..."
         phase == CapturePhase.TooNoisy -> "Too much movement detected. Try snugging your strap, then retry."
+        // m7-01: a *still* capture that's still the wrong posture -- distinct copy from
+        // TooNoisy above, since "snug your strap" is the wrong advice for a real but
+        // mis-posed hold. Checked before the stage-specific Ready copy below, since a
+        // PostureMismatch on RUKU must not fall through to RUKU's own "Nice, both
+        // sujoods captured" Ready-phase acknowledgment.
+        phase is CapturePhase.PostureMismatch -> postureMismatchDetail(stage, phase.reason)
         stage == CalibrationStage.RUKU ->
             "Nice — both sujoods captured. Stand up, then tap Start when you're ready for ruku."
         stage == CalibrationStage.SUJOOD_2 ->
             "Nice — first sujood captured. Stand up, then tap Start when you're ready for the second one."
-        else -> "Tap Start, then get into sujood."
+        stage == CalibrationStage.SUJOOD_1 ->
+            "Nice — sitting position captured. Get down into a full prostration, then tap Start when you're ready."
+        else -> "Tap Start, then sit as you would between two sajdas."
+    }
+
+/**
+ * [PostureMismatchReason.SUJOOD_LIKE] only ever fires during [CalibrationStage.RUKU]
+ * ([CalibrationWizardViewModel]'s own mismatch checks are the only caller) —
+ * [JALSA_LIKE] is the one reason reachable from both a sujood stage and RUKU, so
+ * it's the only branch that needs [stage] at all.
+ */
+private fun postureMismatchDetail(
+    stage: CalibrationStage,
+    reason: PostureMismatchReason,
+): String =
+    when (reason) {
+        PostureMismatchReason.JALSA_LIKE ->
+            if (stage == CalibrationStage.RUKU) {
+                "That looked more like a sitting position than a bow. " +
+                    "Stand and bend forward with your back flat, then retry."
+            } else {
+                "That looked more like a sitting position than a prostration. " +
+                    "Go all the way down, forehead near the floor, then retry."
+            }
+        PostureMismatchReason.SUJOOD_LIKE ->
+            "That looked more like a prostration than a bow. Keep your back flat, not all the way down, then retry."
     }
 
 private val SectionSpacing = 8.dp

@@ -10,10 +10,22 @@ message OrientationProto {
   double z = 3;
 }
 
-// A user's own recorded sujood/ruku calibration (m5-01's onboarding wizard),
-// persisted so real detection uses this device/wrist instead of the shared
-// default profile. recorded_at_epoch_millis == 0 means "never calibrated" --
-// the app falls back to the default profile until the wizard has run once.
+// A user's own recorded sujood/ruku/jalsa calibration (m5-01's onboarding
+// wizard, jalsa added by m7-02), persisted so real detection uses this
+// device/wrist instead of the shared default profile. recorded_at_epoch_millis
+// == 0 means "never calibrated" -- the app falls back to the default profile
+// until the wizard has run once.
+//
+// jalsa_centroid is a message-typed field specifically so its proto3 presence
+// (hasJalsaCentroid()) can distinguish a full m7-02-era profile from an
+// old-format one that predates jalsa capture (sujood/ruku set, recorded_at
+// non-zero, but no jalsa) -- CalibrationRepository.loadProfile() treats that
+// old shape as uncalibrated and prompts re-onboarding, per m7-02's own AC:
+// a profile missing its jalsa reference can't support the relative
+// sujood<->jalsa separation check the wizard's capture-quality gate needs,
+// and m7-01's addendum found that silently falling back to a *different*
+// session's jalsa centroid causes worse problems than just asking to
+// recalibrate.
 //
 // Deliberately does *not* carry a persisted variance/stillness threshold,
 // even though PLAN.md §3 names one alongside the centroids: the wizard does
@@ -23,8 +35,14 @@ message OrientationProto {
 // The shared, already cross-trace-validated stillnessVarianceThreshold
 // default keeps being used at runtime regardless of calibration state; see
 // CalibrationRepository's own doc comment.
+//
+// No lean_centroid field: m7-02 deliberately never captures one (a
+// transitional lean can't be elicited by a "hold this pose" wizard
+// instruction) -- see CalibrationRepository's doc comment for the resulting
+// runtime behavior.
 message CalibrationProfileProto {
   OrientationProto sujood_centroid = 1;
   OrientationProto ruku_centroid = 2;
   int64 recorded_at_epoch_millis = 3;
+  OrientationProto jalsa_centroid = 4;
 }

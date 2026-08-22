@@ -80,6 +80,21 @@ class CalibrationMatcherTest {
         assertEquals(Posture.OTHER, result.posture)
     }
 
+    @Test
+    fun `without a lean centroid, the same lean-shaped window is no longer blocked -- the accepted m7-02 gap`() {
+        // Same profile and window as the previous test, but leanCentroid absent (a real
+        // calibrated-user profile shape per m7-02: the wizard never elicits a lean
+        // capture). Documents, executably, the exact residual regression this leaves --
+        // a real tashahhud-lean false sajda is no longer caught for calibrated users --
+        // rather than leaving it as a claim in a doc comment nobody re-verifies.
+        val profileWithoutLean = profile.copy(leanCentroid = null)
+        val matcherWithoutLean = CalibrationMatcher(profileWithoutLean)
+
+        val result = matcherWithoutLean.classify(window(x = 0.9054, y = -0.3426, z = 0.0491, variance = 0.001))
+
+        assertEquals(Posture.SUJOOD, result.posture)
+    }
+
     private fun window(
         x: Double,
         y: Double,

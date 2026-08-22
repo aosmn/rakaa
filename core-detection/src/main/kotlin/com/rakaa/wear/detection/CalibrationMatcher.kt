@@ -24,6 +24,13 @@ package com.rakaa.wear.detection
  * user-reported "9 sajdas instead of 8" traces; see m2-03's story notes for
  * the evidence and validation numbers.
  *
+ * [CalibrationProfile.leanCentroid] is nullable (m7-02): a user-calibrated profile
+ * may not have one (the wizard can't elicit a transitional lean the way it elicits a
+ * held posture). When absent, the lean check is simply skipped — a real, accepted
+ * residual gap for calibrated users, not a crash or a silent fallback to another
+ * session's lean vector (which `m7-01`'s addendum found causes worse problems than
+ * having none, on a device where watch fit can drift between wearings).
+ *
  * Thresholds are calibrated against real trace data (see m2-03's story notes for
  * the actual cross-trace similarity numbers that justified them), but from a
  * single person, one wrist, snug strap — known not to generalize yet. Re-tuning
@@ -42,31 +49,32 @@ class CalibrationMatcher(
         val sujoodSimilarity = cosineSimilarity(features.meanGravity, profile.sujoodCentroid)
         val rukuSimilarity = cosineSimilarity(features.meanGravity, profile.rukuCentroid)
         val jalsaSimilarity = cosineSimilarity(features.meanGravity, profile.jalsaCentroid)
-        val leanSimilarity = cosineSimilarity(features.meanGravity, profile.leanCentroid)
+        val leanSimilarity = profile.leanCentroid?.let { cosineSimilarity(features.meanGravity, it) }
         val rukuDominates = rukuSimilarity >= sujoodSimilarity && rukuSimilarity >= jalsaSimilarity
         val jalsaDominatesSujood = jalsaSimilarity >= sujoodSimilarity
-        val leanDominatesSujood = leanSimilarity >= sujoodSimilarity
+        val leanDominatesSujood = leanSimilarity != null && leanSimilarity >= sujoodSimilarity
 
         return when {
             rukuSimilarity >= MATCH_THRESHOLD && rukuDominates ->
                 PostureClassification(Posture.RUKU_LIKE, confidence = rukuSimilarity)
             jalsaSimilarity >= MATCH_THRESHOLD && jalsaDominatesSujood ->
                 PostureClassification(Posture.OTHER, confidence = jalsaSimilarity)
-            leanSimilarity >= MATCH_THRESHOLD && leanDominatesSujood ->
+            leanSimilarity != null && leanSimilarity >= MATCH_THRESHOLD && leanDominatesSujood ->
                 PostureClassification(Posture.OTHER, confidence = leanSimilarity)
             sujoodSimilarity >= MATCH_THRESHOLD ->
                 PostureClassification(Posture.SUJOOD, confidence = sujoodSimilarity)
             else -> {
-                val bestSimilarity = maxOf(sujoodSimilarity, rukuSimilarity, jalsaSimilarity, leanSimilarity)
-                PostureClassification(Posture.OTHER, confidence = bestSimilarity)
+                val similarities = listOfNotNull(sujoodSimilarity, rukuSimilarity, jalsaSimilarity, leanSimilarity)
+                PostureClassification(Posture.OTHER, confidence = similarities.max())
             }
         }
     }
 
+    /** [cosineSimilarity] operates on two [Orientation]s; a window's mean gravity is one first. */
     private fun cosineSimilarity(
         gravity: GravityVector,
         orientation: Orientation,
-    ): Double = gravity.x * orientation.x + gravity.y * orientation.y + gravity.z * orientation.z
+    ): Double = cosineSimilarity(gravity.toOrientation(), orientation)
 
     companion object {
         const val MATCH_THRESHOLD = 0.85
