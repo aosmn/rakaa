@@ -2,9 +2,6 @@ package com.rakaa.wear.haptics
 
 import com.rakaa.wear.detection.PrayerEvent
 import com.rakaa.wear.detection.PrayerType
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 
 /**
  * Three independent, opt-in vibration modes (m4-05, `DESIGN-WEAROS.md` §2):
@@ -14,17 +11,13 @@ import kotlinx.coroutines.launch
  * session by [com.rakaa.wear.session.SessionService], mirroring
  * [com.rakaa.wear.detection.DetectionPipeline]'s own per-session lifecycle.
  *
- * [scope] is where the rakaa-count/final-cue patterns' delayed playback (see
- * [RISE_DELAY_MILLIS]) runs — injected (not a scope this class owns) so tests
- * can supply a [kotlinx.coroutines.test.TestScope] and fast-forward virtual
- * time rather than waiting on a real delay.
+ * All three modes fire promptly, on the spot -- no scheduling/delay of any
+ * kind, matching the sajda tick's immediacy.
  */
 class HapticsController(
     private val vibratorAccess: VibratorAccess,
     private val settings: HapticsSettings,
     private val prayerType: PrayerType,
-    private val scope: CoroutineScope,
-    private val riseDelayMillis: Long = RISE_DELAY_MILLIS,
 ) {
     fun onEvent(event: PrayerEvent) {
         when (event) {
@@ -34,7 +27,7 @@ class HapticsController(
         }
     }
 
-    /** Fires promptly, during the jalsa itself — no [riseDelayMillis] delay, unlike the rakaa-level modes below. */
+    /** Fires promptly, during the jalsa itself. */
     private fun handleSajdaDetected(event: PrayerEvent.SajdaDetected) {
         if (!settings.sajdaTickEnabled || event.ordinalInRakaa != 1) return
         // Duration alone (fixed regardless of amplitude support) stays the
@@ -55,30 +48,12 @@ class HapticsController(
 
         when (settings.rakaaFeedbackMode) {
             RakaaFeedbackMode.Off -> Unit
-            RakaaFeedbackMode.Count -> scheduleRise { playRakaaTaps(event.rakaaCount) }
+            RakaaFeedbackMode.Count -> playRakaaTaps(event.rakaaCount)
             RakaaFeedbackMode.FinalCue -> {
                 // "the start of the last expected rakaa" -- i.e. right as the
                 // second-to-last rakaa completes and the last one begins.
-                if (event.rakaaCount == expected - 1) scheduleRise { playRakaaTaps(1) }
+                if (event.rakaaCount == expected - 1) playRakaaTaps(1)
             }
-        }
-    }
-
-    /**
-     * `DESIGN-WEAROS.md` §2: "timed to fire as the user rises from the second
-     * sajda, so the pattern plays during transition movement rather than
-     * during stillness." The pipeline has no distinct "posture left sujood"
-     * event to synchronize against precisely (`RakaaCompleted` fires the
-     * instant the 0.8s sustained-hold threshold is crossed, typically while
-     * still prostrate) -- [riseDelayMillis] is a deliberate, undocumented-exact-
-     * value approximation of the gap until the user actually stands, not a
-     * motion-synced trigger. Not validated against real rising-motion timing
-     * on-device; a known limitation, not a precise guarantee.
-     */
-    private fun scheduleRise(playPattern: () -> Unit) {
-        scope.launch {
-            delay(riseDelayMillis)
-            playPattern()
         }
     }
 
@@ -112,14 +87,12 @@ class HapticsController(
      * specifically (same *count* as a sajda tick, only duration/amplitude
      * differ) still read as too close to it. Not a re-derivation from any
      * measurement — the same undocumented-exact-value posture this
-     * codebase already takes for [RISE_DELAY_MILLIS] and similar constants.
+     * codebase already takes for similar constants.
      */
     private fun rakaaTapDurationMillis(): Long =
         if (vibratorAccess.hasAmplitudeControl) RAKAA_TAP_DURATION_MILLIS else RAKAA_TAP_DURATION_NO_AMPLITUDE_MILLIS
 
     private companion object {
-        const val RISE_DELAY_MILLIS = 1_500L
-
         const val SAJDA_TICK_DURATION_MILLIS = 40L
         const val SAJDA_TICK_AMPLITUDE = 60
 

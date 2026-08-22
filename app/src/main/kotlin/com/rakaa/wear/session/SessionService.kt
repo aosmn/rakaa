@@ -138,7 +138,7 @@ class SessionService : Service() {
                         settings.haptics.rakaaFeedbackMode != RakaaFeedbackMode.Off || settings.haptics.sajdaTickEnabled
                     val latencyUs = if (hapticsEnabled) SensorPipeline.UNBATCHED else BATCHED_LATENCY_US
                     val samples = sensorPipeline.accelSamples(maxReportLatencyUs = latencyUs)
-                    val hapticsController = HapticsController(vibratorAccess, settings.haptics, prayerType, scope)
+                    val hapticsController = HapticsController(vibratorAccess, settings.haptics, prayerType)
 
                     val inactivityTimeoutNanos = settings.inactivityTimeoutMinutes * NANOS_PER_MINUTE
                     val pipeline =

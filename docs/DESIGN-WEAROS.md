@@ -53,8 +53,8 @@ Priority order:
 ### Feedback — the watch unlocks what the phone had to ban
 A watch taptic tap is silent and felt only by the wearer, unlike a phone buzzing on the floor. Haptics are **opt-in, off by default**; when enabled, the primary mode is:
 
-- *Rakaa count:* on completing rakaa N, the watch plays **N soft taps** (~160 ms pulse, ~350 ms gap — lengthened from an original ~80 ms after real on-device feedback that rakaa 1's single tap read too close to the sajda tick below) — one tap after the first rakaa, two after the second, and so on. The count itself is delivered to the wrist; no glance needed.
-  - Timed to fire as the user rises from the second sajda, so the pattern plays during transition movement rather than during stillness.
+- *Rakaa count:* on completing rakaa N, the watch plays **N soft taps** immediately (~160 ms pulse, ~350 ms gap — lengthened from an original ~80 ms after real on-device feedback that rakaa 1's single tap read too close to the sajda tick below) — one tap after the first rakaa, two after the second, and so on. The count itself is delivered to the wrist; no glance needed.
+  - Fires promptly, on the spot — no rise delay, matching the sajda tick's immediacy below.
   - Capped at the prayer's expected count (max 4). In taraweeh mode the pattern counts within the current set (1–2), with the cumulative total left to the glance display.
   - Disabled in open mode — unbounded counts would produce absurd patterns (18 taps at rakaa 18).
 - *Final-rakaa cue:* alternative minimal mode — a single tap only at the start of the last expected rakaa, for users who find the counting pattern too much.
