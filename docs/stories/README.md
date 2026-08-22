@@ -66,6 +66,7 @@ _Sequenced ahead of `m6-05`'s actual beta rollout by explicit decision — see `
 - [m7-06-history-rakaa-mismatch-anomaly.md](m7-06-history-rakaa-mismatch-anomaly.md) — History screen also flags a rakaa count that doesn't match the prayer's expected rakaat, not just an odd sajda count
 - [m7-07-detection-tuning-harness.md](m7-07-detection-tuning-harness.md) — Offline threshold-sweep tool + hard-negative (non-prayer motion) traces
 - [m7-08-session-start-drift-check.md](m7-08-session-start-drift-check.md) — Lightweight pre-session drift check (added 2026-08-20, from the user's own "exercise apps prompt you to get into position" framing) — catches watch-fit drift before a prayer, not just after; explicitly not a full recalibration and not an every-session interruption
+- [m7-09-jalsa-transition-merge.md](m7-09-jalsa-transition-merge.md) — Real, freshly-calibrated on-device field incident (added 2026-08-22, same day as `m7-03`'s own on-device verification): a real quick jalsa pause between two sajdas never reads as `OTHER` at all, merging both sajdas of a rakaa into one confirmed hold, then mis-pairing across an intervening ruku into a fake `RakaaCompleted` — reproduced identically on two real 2-rakaat Fajr prayers (4 missed second-sajdas total). Distinct from `m7-01`'s stale-reference-frame finding: this profile was fresh and statically well-separated (0.933)
 
 ## Post-1.0 (not yet broken into stories)
 Taraweeh mode, seated-prayer profile, opt-in labeled recording → TFLite v2 classifier, prayer-times tile defaults. See `DESIGN-WEAROS.md` §5.
