@@ -357,29 +357,37 @@ class PrayerStateMachineTest {
         assertEquals(listOf(PrayerEvent.SajdaDetected(ordinalInRakaa = 1)), events)
     }
 
+    /**
+     * The real 2026-08-23 field incident (m7-10), replayed: during a real, user-confirmed
+     * 2-rakaat prayer, the ordinary rise-and-resettle between rakaa 1's own two sajdas read
+     * as `RUKU_LIKE` at 0.987–0.991 for 3 consecutive windows (08:35:32.944–33.942) — a
+     * genuine wrist dwell at the captured ruku orientation, not classifier noise (the
+     * on-watch profile's ruku and jalsa centroids are 119° apart; verified in m7-10's
+     * notes). m7-09's mid-pair reset treated it as a real ruku and wiped the half-pair, so
+     * the second sajda re-registered as ordinal 1 and the rakaa was never credited
+     * (`rakaa=0 sajda=2`). The identical burst on the pre-m7-09 build paired normally —
+     * a direct A/B proving the reset itself caused the loss. This timeline must now pair.
+     */
     @Test
-    fun `a ruku mid-pair discards the stale half-pair instead of completing a fake rakaa`() {
+    fun `a spurious RUKU_LIKE burst between two sajdas does not break their pairing -- the 2026-08-23 incident`() {
         val clock = FakeClock()
         val sm = PrayerStateMachine(clock, PrayerType.FAJR)
 
         val events = mutableListOf<PrayerEvent>()
-        events += hold(sm, clock, Posture.SUJOOD, steps = 3) // one confirmed sajda -- pair is half-complete
-        events += hold(sm, clock, Posture.OTHER, steps = 2) // stand up
-        events += hold(sm, clock, Posture.RUKU_LIKE, steps = 3) // a ruku should never legitimately fall here
-        events += hold(sm, clock, Posture.OTHER, steps = 2)
-        events += hold(sm, clock, Posture.SUJOOD, steps = 3) // a fresh sajda after the ruku
+        events += hold(sm, clock, Posture.SUJOOD, steps = 3) // sajda 1 confirms
+        events += hold(sm, clock, Posture.OTHER, steps = 2) // rising, run ends
+        events += hold(sm, clock, Posture.RUKU_LIKE, steps = 3) // the real field burst, mid-transition
+        events += hold(sm, clock, Posture.OTHER, steps = 2) // settling back down
+        events += hold(sm, clock, Posture.SUJOOD, steps = 3) // sajda 2 -- must complete the pair
 
-        // Without the fix, this second confirmed sajda would wrongly complete a
-        // RakaaCompleted paired across the ruku. With it, the stale half-pair from before
-        // the ruku is discarded, so this is correctly ordinal 1 of a brand-new pair.
         assertEquals(
             listOf(
                 PrayerEvent.SajdaDetected(ordinalInRakaa = 1),
-                PrayerEvent.SajdaDetected(ordinalInRakaa = 1),
+                PrayerEvent.SajdaDetected(ordinalInRakaa = 2),
+                PrayerEvent.RakaaCompleted(rakaaCount = 1),
             ),
             events,
         )
-        assertTrue(events.none { it is PrayerEvent.RakaaCompleted })
     }
 
     /** Two full rakaat, well clear of every timing threshold, ending exactly at Fajr's expected count. */

@@ -28,12 +28,12 @@ package com.rakaa.wear.detection
  *   completed pair (sahw, tilawah) still fires [PrayerEvent.SajdaDetected] as ordinal 1 of
  *   the next pair — it just increments the raw count, exactly as the story requires, with
  *   no error/correction event.
- * - m7-09: a `RUKU_LIKE` run occurring while a sajda pair is only half-complete discards
- *   that stale half-pair rather than letting a later confirmed sajda complete a fake
- *   [PrayerEvent.RakaaCompleted] across it — a ruku only ever legitimately precedes *both*
- *   of a rakaa's sajdas, never falls between them, so seeing one there is itself proof the
- *   pairing is stale (most likely the real second sajda of that pair got merged into the
- *   first, per the point above, and the split just never happened decisively enough).
+ * - m7-10: `RUKU_LIKE` deliberately has *no* effect on sajda pairing. m7-09 briefly gave a
+ *   mid-pair ruku the power to discard the half-pair as stale; real on-device evidence
+ *   (2026-08-23) showed the wrist genuinely dwelling at the ruku orientation during the
+ *   ordinary movement between a rakaa's own two sajdas, so that rule cost a real rakaa —
+ *   see [handleRukuLike]'s doc comment. Only sujood, which earns its trust through
+ *   threshold + margin + sustained hold, carries state-machine consequences here.
  * - [PrayerEvent.InactivityTimeout] fires once, [inactivityTimeoutNanos] after the last
  *   confirmed sajda (or session start, if none yet) — matches `DESIGN-WEAROS.md` §"no sajda
  *   for N minutes (default 5)"; a long qiyam recitation between sajdas is normal and must
@@ -170,18 +170,24 @@ class PrayerStateMachine(
 
     /**
      * A genuine, decisive alternate posture — always ends an in-progress run immediately, no
-     * tolerance. m7-09: also discards a stale half-complete sajda pair (see this class's own
-     * doc comment) — a ruku can only legitimately precede *both* of a rakaa's sajdas, so one
-     * arriving with [sajdasInCurrentPair] already at 1 is itself proof that pairing is stale.
-     * A no-op in every normal, correctly-functioning prayer (ruku always starts a fresh rakaa
-     * cycle with [sajdasInCurrentPair] already 0) — only ever has an effect in the anomalous
-     * case this exists to guard against.
+     * tolerance.
+     *
+     * Deliberately does NOT touch [sajdasInCurrentPair] (m7-10). m7-09 added a reset here,
+     * reasoning that a real ruku can only legitimately precede *both* of a rakaa's sajdas, so
+     * one arriving mid-pair proves the pairing stale. The logic was sound; the premise wasn't:
+     * the first real on-device test (2026-08-23) showed the wrist genuinely dwelling at the
+     * captured ruku orientation — still, 0.97–0.99 similarity, 3–4 consecutive windows —
+     * during the ordinary rise-and-resettle *between* a rakaa's own two sajdas, and the reset
+     * turned that into a lost rakaa (`rakaa=0` for a real, completed 2-rakaat prayer). A
+     * duration filter can't save it either: measured real rukus ran 4–5 windows vs. the
+     * spurious bursts' 3–4 — overlapping. A single-window `RUKU_LIKE` label is not reliable
+     * enough to carry irreversible pair-state consequences; see `m7-10`'s story for the full
+     * evidence, including the direct A/B across builds, before re-adding anything here.
      */
     private fun handleRukuLike(now: Long) {
         if (sujoodRunStartNanos != null) {
             endSujoodRun(now)
         }
-        sajdasInCurrentPair = 0
     }
 
     private fun maybeConfirm(
