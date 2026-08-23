@@ -112,7 +112,24 @@ class SessionService : Service() {
             // near-simultaneously. A local lambda, not a class member, deliberately:
             // keeps this out of SessionService's own function count (detekt's
             // TooManyFunctions), and it's only ever needed inside this method.
-            val onSessionEnd = { if (ended.compareAndSet(false, true)) stopSelf() }
+            //
+            // [reason] is debug-logged before the actual stop (m7-09 on-device
+            // testing addendum, 2026-08-23): a real on-device session ended
+            // mid-prayer with zero way to tell which of the three triggers fired
+            // -- all three previously funneled into the same silent `stopSelf()`.
+            // `sessionButtonSignal.presses` itself already conflates the hardware
+            // button and the bottom-edge long-press fallback (`triggerManualEnd`
+            // calls the exact same signal), so those two aren't distinguishable
+            // here either -- logged as one combined reason, which is still a
+            // real improvement, and on this project's actual test OEM the
+            // hardware button never reaches the app at all (m5-02's finding), so
+            // in practice that combined reason *is* the long-press zone.
+            val onSessionEnd = { reason: String ->
+                if (ended.compareAndSet(false, true)) {
+                    SessionDiagnostics.logSessionEndIfDebug(reason)
+                    stopSelf()
+                }
+            }
 
             collectJob =
                 scope.launch {
@@ -156,7 +173,7 @@ class SessionService : Service() {
                         // PrayerStateMachine already emits this after N minutes with
                         // no sajda -- reacting to it here is the entire wiring needed,
                         // no separate timer of this service's own.
-                        if (event is PrayerEvent.InactivityTimeout) onSessionEnd()
+                        if (event is PrayerEvent.InactivityTimeout) onSessionEnd("inactivityTimeout")
                     }
                 }
 
@@ -165,14 +182,17 @@ class SessionService : Service() {
             val sessionEndDetector = SessionEndDetector(clock)
             scope.launch {
                 sensorPipeline.stepEvents().collect {
-                    if (sessionEndDetector.onStepDetected()) onSessionEnd()
+                    if (sessionEndDetector.onStepDetected()) onSessionEnd("walkAway")
                 }
             }
 
             // Priority 2: hardware stem button, relayed from MainActivity
             // (SessionButtonSignal) since key events arrive there, not here.
+            // Also fires for the bottom-edge long-press fallback (SessionScreen /
+            // SessionViewModel.triggerManualEnd) -- same signal, see onSessionEnd's
+            // own doc comment on why this reason covers both.
             scope.launch {
-                sessionButtonSignal.presses.collect { onSessionEnd() }
+                sessionButtonSignal.presses.collect { onSessionEnd("buttonOrManualEnd") }
             }
         }
         return START_STICKY
@@ -372,5 +392,15 @@ private object SessionDiagnostics {
     fun logEventIfDebug(event: PrayerEvent) {
         if (!BuildConfig.DEBUG) return
         Log.d(LOG_TAG, "event=$event")
+    }
+
+    /**
+     * m7-09 on-device testing addendum (2026-08-23): a real session ended
+     * mid-prayer with no way to tell which of [SessionService]'s three end
+     * triggers fired -- see [SessionService.onSessionEnd]'s own doc comment.
+     */
+    fun logSessionEndIfDebug(reason: String) {
+        if (!BuildConfig.DEBUG) return
+        Log.d(LOG_TAG, "sessionEnd reason=$reason")
     }
 }
