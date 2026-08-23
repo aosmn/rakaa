@@ -1,6 +1,6 @@
 # Rakaa for Wear OS — Handoff
 
-_Last updated: 2026-08-22_
+_Last updated: 2026-08-23_
 
 A Wear OS app that counts sajdas/rakaas from wrist motion during prayer, silences the watch, and stays invisible until the worshipper needs to glance at it. Full product/architecture context: [docs/DESIGN.md](docs/DESIGN.md), [docs/DESIGN-WEAROS.md](docs/DESIGN-WEAROS.md), [docs/PLAN.md](docs/PLAN.md). Backlog: [docs/stories/README.md](docs/stories/README.md).
 
