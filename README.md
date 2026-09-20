@@ -4,7 +4,7 @@ A Wear OS app that counts sajdas and rakaas from wrist motion during prayer — 
 
 ## Prerequisites
 
-- **JDK 17.** The repo pins this via [asdf](https://asdf-vm.com/) (`.tool-versions`) — if you have asdf with the `java` plugin installed, `openjdk-17` will be picked up automatically in this directory. Otherwise, point `JAVA_HOME` at a JDK 17 install yourself.
+- **JDK 21.** The repo pins this via [asdf](https://asdf-vm.com/) (`.tool-versions`) — if you have asdf with the `java` plugin installed, `openjdk-21.0.2` will be picked up automatically in this directory. Otherwise, point `JAVA_HOME` at a JDK 21 install yourself. (Robolectric tests against SDK 36 and Android lint need Java 21 at runtime; the code itself still compiles to Java 17 bytecode.)
 - **Android SDK** with `platforms;android-36` and `build-tools;36.1.0` (or newer within the 36.x line) installed, and `ANDROID_HOME` (or `ANDROID_SDK_ROOT`) set. Android Studio's SDK Manager is the easiest way to get these.
 - No Gradle install needed — use the wrapper (`./gradlew`), which downloads its own Gradle distribution on first run.
 
