@@ -36,7 +36,7 @@ A combined session gives a watch trace independent, timestamped sujood labels fr
 
 **Paired traces so far** (all from the user, RIGHT wrist, SNUG, 2026-11-15; the phone counted every one correctly):
 - `20261115_151412_679`: Fajr, phone at 73 lux.
-- `20261115_151714_148`: Dhuhr (4 rakaat), 48 lux. Phone sujood 5 is only 1.0 s long (81.4–82.4 s), short next to the others' 2.5–3.8 s. Probably real but worth a look.
+- `20261115_151714_148`: Dhuhr (4 rakaat), 48 lux. **Phone count 5 (81.4–82.4 s) was a forward lean rising from tashahhud, not a sujood** (confirmed by the user). It got counted at the 0.8 s shortest-sujood setting, and the user used 2 s for the later prayers. It's marked in `20261115_151714_148_phone_fixes.csv` (`count,verdict,note`), which the report applies; the raw `_phone_spells.csv` is left exactly as the phone wrote it. Because the lean used up one of the 8 counts, the phone stopped before the real 8th sujood. Watch sajdas after its last counted spell are reported as "after the phone stopped" (unknown), not as extras.
 - `20261115_152044_591`: Dhuhr (4 rakaat), 48 lux. The phone also rejected one brief shade as too short.
 - `20261115_152216_853`: Fajr, 43 lux.
 - `20261115_145652_940`: Fajr, RIGHT, SNUG, phone at 43 lux. The phone counted 4 sujood correctly. The watch, under the wizard profile, confirmed only the first of each pair (2 matched, 2 missed): the sitting between sajdas and the tashahhud read as sujood at 0.95–1.00. **None of these has a golden test case yet**: the current pipeline gets them wrong, so they're the target for the next M7 fix rather than regression guards. When a fix lands, add `_expected_events.csv` (SAJDA 1, SAJDA 2, RAKAA 1, SAJDA 1, SAJDA 2, then PRAYER_COMPLETE 2) and a `GoldenTraceTest` case.

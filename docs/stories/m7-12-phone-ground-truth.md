@@ -82,11 +82,16 @@ Four more paired recordings (2 Fajr, 2 Dhuhr) taken the same afternoon, paired b
 |---|---|---|---|
 | `145652_940` | Fajr | 1/4, 1 extra | 2/4 |
 | `151412_679` | Fajr | 1/4 | 4/4, 1 extra |
-| `151714_148` | Dhuhr | 4/8, 1 extra | 5/8 |
+| `151714_148` | Dhuhr | 4/7 (+1 after the phone stopped) | 5/7 |
 | `152044_591` | Dhuhr | 6/8 | 6/8 |
 | `152216_853` | Fajr | 4/4 | 2/4 |
-| **Total** | | **16/28, 2 extra** | **19/28, 1 extra** |
+| **Total** | | **16/27, 1 extra** | **19/27, 1 extra** |
 
 - **The misses are overwhelmingly the second sujood of a pair:** the sitting between them stays sujood-like and the two merge. Neither profile is reliably better, and the same profile gets the same prayer type right one time and wrong the next, the run-to-run instability m7-10 described.
 - **Matcher change:** each phone sujood now takes the unmatched watch sajda nearest its start rather than the first one in range. Otherwise, with the wide early window, a sajda the watch fired late inside one sujood was claimed by the next (seen in `151412_679`). There's a test for it.
 - **This table is the measure for the next M7 fix:** any candidate signal or rule should raise "matched" without adding extras, on all five, under the wizard profile at least.
+
+## Addendum (2026-11-15): label fixes, the phone's stopping point, and live vs replay
+- **The phone can be wrong, so labels can be corrected without touching the raw log.** In `151714_148` the phone's count 5 was a forward lean rising from tashahhud (the user confirmed it; LS-26's case, counted at the 0.8 s shortest-sujood setting). `<traceId>_phone_fixes.csv` (`count,verdict,note`) marks it, and `loadPhoneFixes` plus `sujoodOn(anchor, notSujood)` drop it from the labels. The table above now uses 27 real, observed sujood.
+- **The phone stops watching at its last count** (the prayer's sujood reached), so watch sajdas after its last counted spell plus the late tolerance are reported as "after the phone stopped" (unknown), not as extras. In `151714_148` that's the watch sajda at 143.5 s, almost certainly the real 8th sujood the phone never saw because the lean used up a count.
+- **Live sessions may do better than replays.** A normal watch prayer session left running by accident from about 15:12 to 15:28 covered all four of that afternoon's recorded prayers plus a restarted Fajr. It ended at **11 rakaa · 23 sajda**, against about **25 real sujood** by the phone. Replaying the same prayers' TraceRecorder traces through the same pipeline under the same wizard profile gives about **18** watch sajdas. If that holds up, replays understate live behaviour. Candidates: TraceRecorder's sampling (about 50 Hz, unbatched) versus SessionService's sensor setup (rate, A7 batching), or pipeline settings that differ between them. Every golden test and M7 fix has been judged on replays, so **this needs its own investigation before any detection change is trusted**. The live session's `RakaaDetection` window log (debug build) can be pulled from the watch's logcat to compare window-by-window with the replay.

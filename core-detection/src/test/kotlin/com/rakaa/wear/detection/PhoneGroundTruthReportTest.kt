@@ -24,14 +24,27 @@ class PhoneGroundTruthReportTest {
                 assertNotNull("$traceId has a phone log but no wall-clock anchor (recorded before m7-12?)", anchor)
                 val samples = loadTrace("${traceId}_accel.csv")
                 val prayerType = loadTracePrayerType("${traceId}_metadata.csv")
-                val phone = log.sujoodOn(checkNotNull(anchor))
+                val fixes = loadPhoneFixes(traceId)
+                val phone = log.sujoodOn(checkNotNull(anchor), fixes)
+                val stopped = log.stoppedOn(anchor)
                 PROFILES.forEach { (name, profile) ->
                     val sajdas =
                         runTimedPipeline(samples, prayerType, profile())
                             .filter { it.event is PrayerEvent.SajdaDetected }
                             .map { it.atNanos }
                     println("m7-12 $traceId (${log.prayer}, ${log.rakaat} rakaat), $name profile:")
-                    print(compareWithPhone(phone, sajdas).report(samples.first().timestampNanos))
+                    if (fixes.isNotEmpty()) {
+                        println(
+                            "  (phone counts $fixes marked not sujood in ${traceId}_phone_fixes.csv)",
+                        )
+                    }
+                    print(
+                        compareWithPhone(
+                            phone,
+                            sajdas,
+                            phoneStoppedAtNanos = stopped,
+                        ).report(samples.first().timestampNanos),
+                    )
                 }
             }
         }

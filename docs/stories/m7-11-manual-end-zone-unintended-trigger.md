@@ -34,3 +34,6 @@ Not a confirmed bug — a flagged risk, worth a deliberate look given how much s
 
 ## Dependencies
 Related: `m7-10-ruku-misclassification-real-transitions.md` (same on-device session; the second `buttonOrManualEnd` firing here was the user's direct reaction to that story's bug, not an independent incident). Related: `m4-04`'s own manual-end-zone design (not a numbered M7 story; see `PLAN.md` §6 risk 3 and `SessionScreen.kt`'s doc comment for the original design intent this story re-examines).
+
+## Addendum (2026-11-15): the opposite failure: the user couldn't end a session
+A normal session left running by accident kept counting for about 16 minutes (11 rakaa, 23 sajda) across later TraceRecorder prayers, and the user couldn't find how to end it ("there is a running prayer in the watch app that i cant seem to end"). The side button doesn't reach the app on this watch, and the only way out, a long-press on the 20 × 2 dp gold bar at the bottom edge, wasn't discovered. It was ended with an adb long-press on that bar (`sessionEnd reason=buttonOrManualEnd`). So the manual-end zone may be too hidden as well as at risk of accidental triggers: both sides of this story's question.

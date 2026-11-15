@@ -86,6 +86,29 @@ class GroundTruthTest {
     }
 
     @Test
+    fun `watch sajdas after the phone stopped watching are unknown, not extra`() {
+        val phone = listOf(sujood(7, 114.0, 117.4), sujood(8, 138.6, 141.3))
+        val result =
+            compareWithPhone(
+                phone,
+                listOf(seconds(117.0), seconds(138.0), seconds(143.5)),
+                phoneStoppedAtNanos = seconds(141.3),
+            )
+        assertEquals(2, result.matched.size)
+        assertTrue(result.watchExtra.isEmpty())
+        assertEquals(listOf(seconds(143.5)), result.afterPhoneStopped)
+    }
+
+    @Test
+    fun `a human fix drops a phone count that wasn't a sujood`() {
+        assertEquals(setOf(5), loadPhoneFixes("20261115_151714_148"))
+        val log = checkNotNull(loadPhoneSpells("20261115_151714_148"))
+        val anchor = checkNotNull(loadTraceAnchor("20261115_151714_148"))
+        assertEquals(listOf(1, 2, 3, 4, 6, 7, 8), log.sujoodOn(anchor, setOf(5)).map { it.count })
+        assertEquals(emptySet<Int>(), loadPhoneFixes("20261115_152216_853"))
+    }
+
+    @Test
     fun `a watch sajda can't count for two phone sujood`() {
         val phone = listOf(sujood(1, 10.0, 12.0), sujood(2, 12.5, 14.0))
         val result = compareWithPhone(phone, listOf(seconds(12.2)))

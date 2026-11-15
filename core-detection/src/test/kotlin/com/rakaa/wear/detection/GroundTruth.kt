@@ -43,6 +43,8 @@ data class GroundTruthComparison(
     val matched: List<Pair<PhoneSujood, Long>>,
     val watchMissed: List<PhoneSujood>,
     val watchExtra: List<Long>,
+    /** Watch sajdas after the phone stopped watching (it stops at the prayer's last sujood): unknown, not extra. */
+    val afterPhoneStopped: List<Long> = emptyList(),
 ) {
     /** Watch sajda time minus phone sujood start, for matched pairs: a sanity check on clock alignment. */
     val medianLagSeconds: Double?
@@ -67,8 +69,11 @@ fun compareWithPhone(
     watchSajdaNanos: List<Long>,
     earlyNanos: Long = DEFAULT_EARLY_NANOS,
     lateNanos: Long = DEFAULT_LATE_NANOS,
+    phoneStoppedAtNanos: Long? = null,
 ): GroundTruthComparison {
-    val unmatched = watchSajdaNanos.sorted().toMutableList()
+    val stop = phoneStoppedAtNanos?.plus(lateNanos)
+    val (observed, unobserved) = watchSajdaNanos.sorted().partition { stop == null || it <= stop }
+    val unmatched = observed.toMutableList()
     val matched = mutableListOf<Pair<PhoneSujood, Long>>()
     val missed = mutableListOf<PhoneSujood>()
     for (sujood in phone.sortedBy { it.startNanos }) {
@@ -83,7 +88,7 @@ fun compareWithPhone(
             matched += sujood to hit
         }
     }
-    return GroundTruthComparison(matched, missed, unmatched)
+    return GroundTruthComparison(matched, missed, unmatched, unobserved)
 }
 
 // The watch can confirm well before the phone darkens: the hands reach the ground before the
@@ -91,15 +96,26 @@ fun compareWithPhone(
 const val DEFAULT_EARLY_NANOS = 3_000_000_000L
 const val DEFAULT_LATE_NANOS = 2_000_000_000L
 
-/** The phone's counted sujood, placed on a trace's timeline. */
-fun SpellLog.sujoodOn(anchor: TraceAnchor): List<PhoneSujood> =
-    counted.map {
-        PhoneSujood(
-            checkNotNull(it.count),
-            anchor.toTraceNanos(it.startWallMillis),
-            anchor.toTraceNanos(it.endWallMillis),
-        )
-    }
+/**
+ * The phone's counted sujood, placed on a trace's timeline, minus any counts a
+ * human found weren't sujood ([notSujood], from `<traceId>_phone_fixes.csv`).
+ */
+fun SpellLog.sujoodOn(
+    anchor: TraceAnchor,
+    notSujood: Set<Int> = emptySet(),
+): List<PhoneSujood> =
+    counted
+        .filter { it.count !in notSujood }
+        .map {
+            PhoneSujood(
+                checkNotNull(it.count),
+                anchor.toTraceNanos(it.startWallMillis),
+                anchor.toTraceNanos(it.endWallMillis),
+            )
+        }
+
+/** When the phone stopped watching: the end of its last counted spell, on the trace's timeline. */
+fun SpellLog.stoppedOn(anchor: TraceAnchor): Long? = counted.maxOfOrNull { anchor.toTraceNanos(it.endWallMillis) }
 
 /** Runs the real [DetectionPipeline] over [samples], stamping each event with its window's start. */
 suspend fun runTimedPipeline(
@@ -127,8 +143,14 @@ fun GroundTruthComparison.report(traceStartNanos: Long): String =
             appendLine("  phone sujood ${sujood.count}: ${s(sujood.startNanos)}s-${s(sujood.endNanos)}s  ->  $watch")
         }
         watchExtra.forEach { appendLine("  EXTRA watch sajda at ${s(it)}s (no phone sujood)") }
+        afterPhoneStopped.forEach {
+            appendLine(
+                "  watch sajda at ${s(it)}s after the phone stopped watching (unknown)",
+            )
+        }
         appendLine(
             "  ${matched.size} matched, ${watchMissed.size} missed, ${watchExtra.size} extra" +
+                (if (afterPhoneStopped.isEmpty()) "" else ", ${afterPhoneStopped.size} after the phone stopped") +
                 (medianLagSeconds?.let { "; median watch lag %.2fs".format(it) } ?: ""),
         )
     }
@@ -164,6 +186,20 @@ fun loadTraceAnchor(traceId: String): TraceAnchor? {
 /** The phone spell log recorded with a trace (`<traceId>_phone_spells.csv`), or null if there isn't one. */
 fun loadPhoneSpells(traceId: String): SpellLog? =
     resource("traces/${traceId}_phone_spells.csv")?.bufferedReader()?.readText()?.let(SpellLogCsv::parse)
+
+/**
+ * Counts a human marked as not sujood in `<traceId>_phone_fixes.csv`
+ * (`count,verdict,note`). The raw spell log stays exactly as the phone wrote it.
+ */
+fun loadPhoneFixes(traceId: String): Set<Int> =
+    resource("traces/${traceId}_phone_fixes.csv")
+        ?.bufferedReader()
+        ?.readLines()
+        ?.drop(1)
+        ?.filter { it.isNotBlank() }
+        ?.map { line -> line.split(",")[0].toInt() }
+        ?.toSet()
+        .orEmpty()
 
 /** Trace ids with a committed phone spell log. */
 fun tracesWithPhoneSpells(): List<String> {
