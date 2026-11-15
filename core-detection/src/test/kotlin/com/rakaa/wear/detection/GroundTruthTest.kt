@@ -76,6 +76,16 @@ class GroundTruthTest {
     }
 
     @Test
+    fun `each phone sujood takes the watch sajda nearest its start, not the first in range`() {
+        // From a real Fajr (20261115_151412_679): a second watch sajda inside sujood 3
+        // mustn't be claimed by sujood 4 when one lands on sujood 4 itself.
+        val phone = listOf(sujood(3, 62.4, 64.9), sujood(4, 67.3, 70.3))
+        val result = compareWithPhone(phone, listOf(seconds(60.5), seconds(64.5), seconds(70.0)))
+        assertEquals(listOf(seconds(60.5), seconds(70.0)), result.matched.map { it.second })
+        assertEquals(listOf(seconds(64.5)), result.watchExtra)
+    }
+
+    @Test
     fun `a watch sajda can't count for two phone sujood`() {
         val phone = listOf(sujood(1, 10.0, 12.0), sujood(2, 12.5, 14.0))
         val result = compareWithPhone(phone, listOf(seconds(12.2)))

@@ -54,8 +54,10 @@ data class GroundTruthComparison(
 }
 
 /**
- * Matches in time order: each phone sujood takes the first unmatched watch sajda
- * from [earlyNanos] before it starts to [lateNanos] after the light returned. The
+ * Matches in time order: each phone sujood takes the unmatched watch sajda nearest
+ * its start, from [earlyNanos] before it to [lateNanos] after the light returned.
+ * Nearest, not first: with a wide early window, a sajda the watch fired late in one
+ * sujood would otherwise be claimed by the next one. The
  * watch's sujood starts when the hands reach the ground, before the forehead
  * shades the phone; it confirms partway into the hold; and the two wall clocks
  * can differ by a fraction of a second.
@@ -70,7 +72,10 @@ fun compareWithPhone(
     val matched = mutableListOf<Pair<PhoneSujood, Long>>()
     val missed = mutableListOf<PhoneSujood>()
     for (sujood in phone.sortedBy { it.startNanos }) {
-        val hit = unmatched.firstOrNull { it in (sujood.startNanos - earlyNanos)..(sujood.endNanos + lateNanos) }
+        val hit =
+            unmatched
+                .filter { it in (sujood.startNanos - earlyNanos)..(sujood.endNanos + lateNanos) }
+                .minByOrNull { kotlin.math.abs(it - sujood.startNanos) }
         if (hit == null) {
             missed += sujood
         } else {

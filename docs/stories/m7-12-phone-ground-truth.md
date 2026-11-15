@@ -74,3 +74,19 @@ Phone on the mat (debug build, spell log) and watch on the wrist, but the watch 
   - Report under the wizard profile: **2 matched, 2 missed, 0 extra**. The watch confirmed the first sajda of each pair and missed the second.
   - The window timeline shows why: `SUJOOD` at 0.95–0.99 through the sitting between the sajdas (34–36 s, 67.6–70.5 s) and on into tashahhud (0.98 at 80 s). In rakaa 1 a few variance-gated windows appear only around the second descent (36.5–37, 38.5–39 s); in rakaa 2 there are none.
 - **Early tolerance raised from 1 s to 3 s.** In both combined prayers the watch's sujood starts 1.5–2 s before the phone darkens, because the hands reach the ground before the forehead. At 1 s, the real match at 62.0 s against phone sujood 3 (64.0 s) was split into a "miss" plus an "extra".
+
+## Addendum (2026-11-15): baseline over 5 paired prayers
+Four more paired recordings (2 Fajr, 2 Dhuhr) taken the same afternoon, paired by time: each watch trace contains exactly one phone log's spells, all of them. The phone counted all 28 sujood correctly. Current pipeline, by the m7-12 report (matcher: nearest watch sajda to each phone sujood's start, 3 s early, 2 s late):
+
+| Trace | Prayer | Golden profile | Wizard profile (2026-08-22) |
+|---|---|---|---|
+| `145652_940` | Fajr | 1/4, 1 extra | 2/4 |
+| `151412_679` | Fajr | 1/4 | 4/4, 1 extra |
+| `151714_148` | Dhuhr | 4/8, 1 extra | 5/8 |
+| `152044_591` | Dhuhr | 6/8 | 6/8 |
+| `152216_853` | Fajr | 4/4 | 2/4 |
+| **Total** | | **16/28, 2 extra** | **19/28, 1 extra** |
+
+- **The misses are overwhelmingly the second sujood of a pair:** the sitting between them stays sujood-like and the two merge. Neither profile is reliably better, and the same profile gets the same prayer type right one time and wrong the next, the run-to-run instability m7-10 described.
+- **Matcher change:** each phone sujood now takes the unmatched watch sajda nearest its start rather than the first one in range. Otherwise, with the wide early window, a sajda the watch fired late inside one sujood was claimed by the next (seen in `151412_679`). There's a test for it.
+- **This table is the measure for the next M7 fix:** any candidate signal or rule should raise "matched" without adding extras, on all five, under the wizard profile at least.
