@@ -122,10 +122,16 @@ suspend fun runTimedPipeline(
     samples: List<AccelSample>,
     prayerType: PrayerType,
     profile: CalibrationProfile,
+    gyro: List<GyroSample> = emptyList(),
 ): List<TimedEvent> {
     var windowNanos = 0L
     val pipeline =
-        DetectionPipeline(CalibrationMatcher(profile), prayerType, onWindowClassified = { at, _ -> windowNanos = at })
+        DetectionPipeline(
+            CalibrationMatcher(profile),
+            prayerType,
+            onWindowClassified = { at, _ -> windowNanos = at },
+            gyro = gyro,
+        )
     // process() emits a window's events right after classifying it, so each event is
     // stamped as it arrives; stamping after collecting would give them all the last window.
     val events = mutableListOf<TimedEvent>()

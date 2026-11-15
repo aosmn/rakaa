@@ -42,3 +42,20 @@ All in `core-detection`, pure Kotlin, so it replays on recorded traces.
 
 ## Dependencies
 Blocked by: m7-14-wrist-height-signal.md (gyro recording, the 5 traces, the analysis), m7-12-phone-ground-truth.md (report and labels).
+
+## Progress (2026-11-15, work in progress)
+- **Built:**
+  - `GravityFilter`, extracted from `GravityEstimator` and shared;
+  - `MoveSignatureTracker` (a port of m7-14's `gyro_zupt.py`; minimum still 0.4 s);
+  - `PrayerStateMachine.onMove` with four rules: sit-up → sitting; up from sitting → a new sujood run; stand-up after sitting up from sajda 1 → credit the unseen sajda 2; a descent within 3 s after a sajda → the sujood it lands in is the same sajda;
+  - `DetectionPipeline(gyro = …)`, which is unchanged when the list is empty.
+- **Scored offline** (wizard profile, 5 gyro traces, offsets 0/0.125/0.25/0.375 s): today **18/20/19/19 of 28 matched, 5/5/5/3 extra**, with the move rule **25/26/25/25, 5/5/5/3 extra**. Rakaat correct in 18/20 trace-offset runs against today's 8/20.
+  - **Caveat:** rule B (the credit on standing) and the 0.4 s still were designed after inspecting `165125_102` and `164731_653`, so there's no clean held-out set. The other-day prayers stay the real test.
+- **Tests:** `MoveSignatureTrackerTest` (7), `PrayerStateMachineMoveTest` (9). core-detection 131/131; golden 13/13.
+- **Still to do:**
+  - fix the ktlint/detekt findings;
+  - a permanent regression test locking in the score (the scratch scorer was deleted);
+  - the report test printing a gyro column;
+  - ticking the ACs;
+  - the README entry;
+  - validation on new prayers from another day.

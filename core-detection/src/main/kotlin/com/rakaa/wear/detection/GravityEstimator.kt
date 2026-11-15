@@ -23,33 +23,12 @@ class GravityEstimator(
      */
     fun estimate(samples: Flow<AccelSample>): Flow<GravityVector> =
         flow {
-            var gx = 0.0
-            var gy = 0.0
-            var gz = 0.0
-            var lastTimestampNanos: Long? = null
-
+            val filter = GravityFilter(timeConstantSeconds)
             samples.collect { sample ->
-                val previousTimestamp = lastTimestampNanos
-                if (previousTimestamp == null) {
-                    gx = sample.x.toDouble()
-                    gy = sample.y.toDouble()
-                    gz = sample.z.toDouble()
-                } else {
-                    val dtSeconds = (sample.timestampNanos - previousTimestamp) / NANOS_PER_SECOND
-                    val alpha = smoothingFactor(dtSeconds)
-                    gx = alpha * gx + (1 - alpha) * sample.x
-                    gy = alpha * gy + (1 - alpha) * sample.y
-                    gz = alpha * gz + (1 - alpha) * sample.z
-                }
-                lastTimestampNanos = sample.timestampNanos
-                emit(normalize(sample.timestampNanos, gx, gy, gz))
+                val g = filter.update(sample)
+                emit(normalize(sample.timestampNanos, g[0], g[1], g[2]))
             }
         }
-
-    private fun smoothingFactor(dtSeconds: Double): Double {
-        if (dtSeconds <= 0) return 1.0
-        return timeConstantSeconds / (timeConstantSeconds + dtSeconds)
-    }
 
     private fun normalize(
         timestampNanos: Long,
@@ -67,6 +46,5 @@ class GravityEstimator(
 
     companion object {
         const val DEFAULT_TIME_CONSTANT_SECONDS = 0.3
-        private const val NANOS_PER_SECOND = 1e9
     }
 }

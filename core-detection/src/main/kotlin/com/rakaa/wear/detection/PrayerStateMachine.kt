@@ -54,6 +54,11 @@ class PrayerStateMachine(
     private val inactivityTimeoutNanos: Long = DEFAULT_INACTIVITY_TIMEOUT_NANOS,
     private val sujoodFlickerToleranceNanos: Long = DEFAULT_SUJOOD_FLICKER_TOLERANCE_NANOS,
     private val decisiveOtherConfidence: Double = DEFAULT_DECISIVE_OTHER_CONFIDENCE,
+    private val satUpBelowMeters: Double = DEFAULT_SAT_UP_BELOW_METERS,
+    private val intoSujoodAboveMeters: Double = DEFAULT_INTO_SUJOOD_ABOVE_METERS,
+    private val standUpAboveMeters: Double = DEFAULT_STAND_UP_ABOVE_METERS,
+    private val descentBelowMeters: Double = DEFAULT_DESCENT_BELOW_METERS,
+    private val descentAfterSajdaNanos: Long = DEFAULT_DESCENT_AFTER_SAJDA_NANOS,
 ) {
     private var sujoodRunStartNanos: Long? = null
     private var sujoodRunConfirmed = false
@@ -64,6 +69,19 @@ class PrayerStateMachine(
     private var lastSajdaNanos = clock.nowNanos()
     private var timeoutFired = false
     private var prayerCompleted = false
+
+    // m7-15: set by a sit-up move (see [onMove]) while a sajda is confirmed. While sitting,
+    // sujood-like windows (the jalsa and tashahhud read as sujood) confirm nothing; an
+    // into-sujood move ends it, as does leaving the sujood-like posture.
+    private var sitting = false
+    private var lastSittingSujoodNanos: Long? = null
+
+    // m7-15: sat up after the first sajda of the current rakaa, until the next sajda counts.
+    private var satUpAfterFirstSajda = false
+
+    // m7-15: a sajda was counted mid-descent; the sujood run that follows is that same sajda.
+    private var nextRunAlreadyCounted = false
+    private var lastConfirmedSajdaNanos: Long? = null
 
     /**
      * [confidence] matters only for [Posture.OTHER] (see [decisiveOtherConfidence]) — defaults
@@ -105,14 +123,71 @@ class PrayerStateMachine(
      * false reset mid-hold. A real live capture caught this producing a false rakaa —
      * see [PrayerStateMachineTest]'s dedicated regression case.)
      */
+
+    /**
+     * m7-15: a wrist move between two still periods and its vertical
+     * displacement on [MoveSignatureTracker]'s estimate. Below
+     * [satUpBelowMeters] it's the move into the sitting between sajdas (or the
+     * tashahhud): a confirmed sajda ends there and the posture becomes sitting.
+     * Above [intoSujoodAboveMeters] from sitting, it's the move into the next
+     * sujood: a fresh sujood run starts, confirmed by the usual sustained hold.
+     * Moves in between, and moves with no sajda in progress (going down to the
+     * floor, into ruku), change nothing.
+     */
+    fun onMove(
+        atNanos: Long,
+        verticalMeters: Double,
+    ): List<PrayerEvent> {
+        val events = mutableListOf<PrayerEvent>()
+        val sinceSajda = lastConfirmedSajdaNanos?.let { atNanos - it }
+        when {
+            verticalMeters < descentBelowMeters -> {
+                // Going down to the floor. A sajda counted just before it was counted
+                // mid-descent (the wrist passes a sujood-like angle): don't count the
+                // sujood it lands in again.
+                if (sinceSajda != null && sinceSajda <= descentAfterSajdaNanos && !sujoodRunConfirmed) {
+                    nextRunAlreadyCounted = true
+                }
+            }
+            verticalMeters < satUpBelowMeters && sujoodRunConfirmed -> {
+                satUpAfterFirstSajda = sajdasInCurrentPair == 1
+                endSujoodRun(atNanos)
+                sitting = true
+                lastSittingSujoodNanos = atNanos
+            }
+            verticalMeters > standUpAboveMeters && satUpAfterFirstSajda && sajdasInCurrentPair == 1 -> {
+                // Sat up after the first sajda, then stood: the second sajda happened unseen
+                // (a rakaa can't skip it). It's credited now.
+                sitting = false
+                confirmSajda(atNanos, events)
+                endSujoodRun(atNanos)
+            }
+            verticalMeters > intoSujoodAboveMeters && sitting -> {
+                sitting = false
+                lastConfirmedSajdaEndNanos = null // a new sujood, not a flicker of the last one
+                sujoodRunStartNanos = atNanos
+                sujoodRunConfirmed = false
+                lastSujoodSampleNanos = atNanos
+            }
+        }
+        return events
+    }
+
     private fun handleSujood(
         now: Long,
         events: MutableList<PrayerEvent>,
     ) {
+        if (sitting) {
+            lastSittingSujoodNanos = now
+            return
+        }
         if (sujoodRunStartNanos == null) {
             val gapSinceLastSajda = lastConfirmedSajdaEndNanos?.let { now - it }
             sujoodRunStartNanos = now
-            sujoodRunConfirmed = gapSinceLastSajda != null && gapSinceLastSajda < jalsaGapNanos
+            sujoodRunConfirmed =
+                nextRunAlreadyCounted ||
+                (gapSinceLastSajda != null && gapSinceLastSajda < jalsaGapNanos)
+            nextRunAlreadyCounted = false
         }
         lastSujoodSampleNanos = now
         maybeConfirm(now, events)
@@ -160,6 +235,11 @@ class PrayerStateMachine(
         now: Long,
         confidence: Double,
     ) {
+        if (sitting) {
+            val since = lastSittingSujoodNanos ?: now
+            if (confidence >= decisiveOtherConfidence || now - since >= sujoodFlickerToleranceNanos) sitting = false
+            return
+        }
         val runStart = sujoodRunStartNanos ?: return
         val lastRealSample = lastSujoodSampleNanos ?: runStart
         val isDecisive = confidence >= decisiveOtherConfidence
@@ -185,6 +265,8 @@ class PrayerStateMachine(
      * evidence, including the direct A/B across builds, before re-adding anything here.
      */
     private fun handleRukuLike(now: Long) {
+        sitting = false
+        nextRunAlreadyCounted = false
         if (sujoodRunStartNanos != null) {
             endSujoodRun(now)
         }
@@ -206,6 +288,8 @@ class PrayerStateMachine(
     ) {
         sujoodRunConfirmed = true
         lastSajdaNanos = now
+        lastConfirmedSajdaNanos = now
+        satUpAfterFirstSajda = false
         sajdasInCurrentPair += 1
         events += PrayerEvent.SajdaDetected(ordinalInRakaa = sajdasInCurrentPair)
 
@@ -266,5 +350,16 @@ class PrayerStateMachine(
         // nowhere near the diversity `m1-03`'s outstanding work would give this. Revisit
         // against more real field data as it accumulates, not treated as final.
         const val DEFAULT_DECISIVE_OTHER_CONFIDENCE = 0.97
+
+        /** m7-15: move signatures, from m7-14's 14 sajda pairs (into the sitting −2 to −18 cm, into sujood +15 to +23). */
+        const val DEFAULT_SAT_UP_BELOW_METERS = 0.05
+        const val DEFAULT_INTO_SUJOOD_ABOVE_METERS = 0.12
+
+        /** m7-15: standing up from the floor measures +71 to +89 cm in m7-14's prayers. */
+        const val DEFAULT_STAND_UP_ABOVE_METERS = 0.45
+
+        /** m7-15: going down to the floor measures −50 to −69 cm; a sit-up only −2 to −18. */
+        const val DEFAULT_DESCENT_BELOW_METERS = -0.30
+        const val DEFAULT_DESCENT_AFTER_SAJDA_NANOS = 3_000_000_000L
     }
 }

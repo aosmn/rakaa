@@ -2,6 +2,7 @@ package com.rakaa.wear.detection
 
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.onEach
 
 /**
  * Composes the full detection chain end to end (`PLAN.md` §3 pipeline diagram):
@@ -45,6 +46,13 @@ class DetectionPipeline(
     private val windowFeatureExtractor: WindowFeatureExtractor = WindowFeatureExtractor(),
     private val inactivityTimeoutNanos: Long = PrayerStateMachine.DEFAULT_INACTIVITY_TIMEOUT_NANOS,
     private val onWindowClassified: WindowClassifiedListener = { _, _ -> },
+    /**
+     * m7-15: the session's gyroscope readings, time-ordered. When present, each
+     * wrist move's signature ([MoveSignatureTracker]) also feeds the state machine
+     * ([PrayerStateMachine.onMove]); when empty (every trace before m7-14, and live
+     * sessions today), the pipeline behaves exactly as before.
+     */
+    private val gyro: List<GyroSample> = emptyList(),
 ) {
     fun process(samples: Flow<AccelSample>): Flow<PrayerEvent> =
         flow {
@@ -56,7 +64,17 @@ class DetectionPipeline(
             // very first window spuriously fire InactivityTimeout.
             var stateMachine: PrayerStateMachine? = null
 
-            val gravityVectors = gravityEstimator.estimate(samples)
+            val tracker = gyro.takeIf { it.isNotEmpty() }?.let(::MoveSignatureTracker)
+            val moves = ArrayDeque<WristMove>()
+            val tracked =
+                if (tracker ==
+                    null
+                ) {
+                    samples
+                } else {
+                    samples.onEach { s -> tracker.onAccel(s)?.let(moves::addLast) }
+                }
+            val gravityVectors = gravityEstimator.estimate(tracked)
             val windows = windowFeatureExtractor.extract(gravityVectors)
             windows.collect { window ->
                 currentWindowNanos = window.windowStartNanos
@@ -66,6 +84,10 @@ class DetectionPipeline(
                         prayerType = prayerType,
                         inactivityTimeoutNanos = inactivityTimeoutNanos,
                     ).also { stateMachine = it }
+                // Moves recognised among this window's samples, before it's classified.
+                while (moves.isNotEmpty()) {
+                    moves.removeFirst().let { machine.onMove(it.atNanos, it.verticalMeters) }.forEach { emit(it) }
+                }
                 val classification = classifier.classify(window)
                 onWindowClassified(window.windowStartNanos, classification)
                 machine.onPostureClassified(classification.posture, classification.confidence).forEach { event ->
