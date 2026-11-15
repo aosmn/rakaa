@@ -1,0 +1,8 @@
+key,value
+wrist,RIGHT
+strapFit,LOOSE
+prayerType,FAJR
+expectedRakaat,2
+wallClockAnchorMs,1794759385536
+elapsedAnchorNanos,30609791245814
+sensors,accel+gyro+pressure

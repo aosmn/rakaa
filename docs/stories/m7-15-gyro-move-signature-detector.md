@@ -32,7 +32,7 @@ All in `core-detection`, pure Kotlin, so it replays on recorded traces.
   - per-trace before/after recorded in this story.
 - [x] **Robust to start time:** the same score holds with each trace replayed from 4 different starting points (the first 0, 0.125, 0.25 and 0.375 s of samples dropped). m7-12 found window phase can flip a result.
 - [x] **Golden suite unchanged:** all 13 golden traces still green (PLAN A3). They have no gyro data, so they exercise the fallback.
-- [ ] **Validated beyond the tuning data:** the user records at least 3 more phone-labelled prayers on another day (TraceRecorder with gyro; ideally including a looser strap). The change is scored on them **without retuning** and must still beat the current pipeline there.
+- [~] **Validated beyond the tuning data:** the user records at least 3 more phone-labelled prayers on another day (TraceRecorder with gyro; ideally including a looser strap). The change is scored on them **without retuning** and must still beat the current pipeline there.
 - [x] **No live change in this story.** Running the gyroscope in `SessionService` (battery cost, A7 batching, still segmentation at live latency) is a follow-up story, written only if the offline result holds.
 
 ## Notes
@@ -64,5 +64,36 @@ Blocked by: m7-14-wrist-height-signal.md (gyro recording, the 5 traces, the anal
   - The rakaat count was right in 18 of the 20 trace-phase runs, against 8 of 20 without gyro.
   - Per-trace before and after: `PhoneGroundTruthReportTest` now prints a "wizard profile + gyro (m7-15)" block for each gyro trace.
 - **Caveat:** rule 3 (the credit on standing) and the 0.4 s still were designed after inspecting `165125_102` and `164731_653`, so there's no clean held-out set. The other-day prayers (the open AC) are the real test.
-- **Tests:** `MoveSignatureTrackerTest` (7), `PrayerStateMachineMoveTest` (9), `GyroMoveSignatureScoreTest` (1). core-detection 132/132; golden 13/13.
-- **Open:** validation on 3+ phone-labelled prayers from another day (record with TraceRecorder + the phone, ideally with a looser strap). Then a follow-up story for the live gyroscope in `SessionService`.
+- **Tests:** `MoveSignatureTrackerTest` (7), `PrayerStateMachineMoveTest` (9), `GyroMoveSignatureScoreTest` (2: tuning and held out). core-detection 132/132; golden 13/13.
+## Held-out validation (2026-11-15, 18:17-18:22)
+Four more prayers, recorded with TraceRecorder and the phone about 1.5 h after the tuning set, scored **without retuning**:
+- `181718_942` Fajr, loose strap;
+- `181828_250` Fajr, loose strap;
+- `182045_418` Dhuhr;
+- `182246_188` Maghrib.
+
+That makes 22 phone sujood. The phone counted every rakaa right, so the labels needed no fixes.
+
+| First samples dropped | 0 s | 0.125 s | 0.25 s | 0.375 s |
+|---|---|---|---|---|
+| Matched, without gyro | 13 | 15 | 16 | 13 |
+| Matched, with gyro | **19** | **18** | **20** | **18** |
+| Extra, without gyro | 1 | 0 | 1 | 1 |
+| Extra, with gyro | 1 | **2** | **3** | 1 |
+| Prayers with the rakaat right (of 4) | 0 → 2 | 1 → 2 | 0 → 3 | 0 → 1 |
+
+- **The signature itself held:**
+  - sit-ups measured −1 to −17 cm;
+  - moves into sujood +14 to +22;
+  - stand-ups +66 to +89.
+
+  All of these sit inside the bands set on the tuning set.
+- **Matched and rakaat improve at every phase**, and `GyroMoveSignatureScoreTest` gates both on the held-out set.
+- **Extras did not hold:** 3 → 7 summed over the phases, so this AC is only partly met. Where they come from:
+  - **The stand-up credit (rule 3) landing late.** In Dhuhr at 0.125 s, sujood 4 was missed and then credited at the stand-up (56 s). The count is right, but the matcher scores a miss plus an extra.
+  - **A move at the into-sujood threshold.** Maghrib at 53 s, out of the middle sitting, measured +12 cm, and the long still after it confirmed a sajda that wasn't there.
+  - Dhuhr's 37.8 s extra (0.25 s phase) comes after a +17 cm move inside sujood 3.
+- **The loose strap didn't break it,** but didn't gain either. `181718_942` matched 3 of 4 both ways: its last sujood was missed with and without the gyro.
+- **Caveat:** these were recorded the same day as the tuning set, not another day. The second recording session and the loose strap only partly cover "another day".
+
+- **Open:** cutting the extras (rule 3 crediting at the right time rather than at the stand-up; a margin above the +12 cm into-sujood cut). Either change is retuning, so it needs fresh prayers to check it. Then a follow-up story for the live gyroscope in `SessionService`.
