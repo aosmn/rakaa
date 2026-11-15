@@ -124,6 +124,12 @@ class GroundTruthTest {
     }
 
     @Test
+    fun `traces recorded before m7-14 have no barometer or gyroscope readings`() {
+        assertTrue(loadPressure("20261115_152216_853").isEmpty())
+        assertTrue(loadGyro("20261115_152216_853").isEmpty())
+    }
+
+    @Test
     fun `traces from before m7-12 have no anchor, and none has a phone log yet`() {
         assertEquals(null, loadTraceAnchor("20260815_172442_977"))
         assertEquals(null, loadPhoneSpells("20260815_172442_977"))

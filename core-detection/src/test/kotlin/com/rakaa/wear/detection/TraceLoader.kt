@@ -46,3 +46,24 @@ fun loadExpectedEvents(fileName: String): List<PrayerEvent> {
         }
     }
 }
+
+/** A trace's barometer readings (m7-14), or empty for traces recorded without them. */
+fun loadPressure(traceId: String): List<PressureSample> =
+    optionalRows("traces/${traceId}_pressure.csv").map { c -> PressureSample(c[0].toLong(), c[1].toFloat()) }
+
+/** A trace's gyroscope readings (m7-14), or empty for traces recorded without them. */
+fun loadGyro(traceId: String): List<GyroSample> =
+    optionalRows("traces/${traceId}_gyro.csv").map { c ->
+        GyroSample(c[0].toLong(), c[1].toFloat(), c[2].toFloat(), c[3].toFloat())
+    }
+
+private fun optionalRows(path: String): List<List<String>> =
+    object {}
+        .javaClass.classLoader
+        .getResourceAsStream(path)
+        ?.bufferedReader()
+        ?.readLines()
+        ?.drop(1)
+        ?.filter { it.isNotBlank() }
+        ?.map { it.split(",") }
+        .orEmpty()

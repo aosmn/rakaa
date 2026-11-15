@@ -5,19 +5,23 @@ import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import com.rakaa.wear.detection.AccelSample
+import com.rakaa.wear.detection.GyroSample
+import com.rakaa.wear.detection.PressureSample
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import javax.inject.Inject
 
 /**
- * Wraps the watch's motion sensors as cold [Flow]s: the accelerometer
- * ([accelSamples], the detection pipeline's input) and the step detector
- * ([stepEvents], m4-04's walk-away trigger). Each collection registers a
- * fresh [SensorEventListener] and unregisters on cancellation (via
- * [awaitClose]), so starting and stopping collection across the app/service
- * lifecycle re-registers cleanly instead of leaking a listener or leaving the
- * flow stuck.
+ * Wraps the watch's sensors as cold [Flow]s: the accelerometer
+ * ([accelSamples], the detection pipeline's input), the step detector
+ * ([stepEvents], m4-04's walk-away trigger), and the gyroscope and barometer
+ * ([gyroSamples], [pressureSamples]; recorded by TraceRecorder for m7-14). Each
+ * collection registers a fresh [SensorEventListener] and unregisters on
+ * cancellation (via [awaitClose]), so starting and stopping collection across
+ * the app/service lifecycle re-registers cleanly instead of leaking a listener
+ * or leaving the flow stuck. A sensor the watch doesn't have closes its flow
+ * with an [IllegalStateException].
  */
 class SensorPipeline
     @Inject
@@ -26,35 +30,20 @@ class SensorPipeline
     ) {
         /** @param maxReportLatencyUs batching window; 0 (default) means unbatched, per PLAN.md A7. */
         fun accelSamples(maxReportLatencyUs: Int = UNBATCHED): Flow<AccelSample> =
-            callbackFlow {
-                val sensor = sensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
-                if (sensor == null) {
-                    close(IllegalStateException("No accelerometer available on this device"))
-                    return@callbackFlow
-                }
+            events(Sensor.TYPE_ACCELEROMETER, "accelerometer", SAMPLING_PERIOD_US, maxReportLatencyUs) { e ->
+                AccelSample(e.timestamp, e.values[0], e.values[1], e.values[2])
+            }
 
-                val listener =
-                    object : SensorEventListener {
-                        override fun onSensorChanged(event: SensorEvent) {
-                            trySend(
-                                AccelSample(
-                                    timestampNanos = event.timestamp,
-                                    x = event.values[0],
-                                    y = event.values[1],
-                                    z = event.values[2],
-                                ),
-                            )
-                        }
+        /** Angular speed in rad/s at the accelerometer's rate, unbatched. */
+        fun gyroSamples(): Flow<GyroSample> =
+            events(Sensor.TYPE_GYROSCOPE, "gyroscope", SAMPLING_PERIOD_US, UNBATCHED) { e ->
+                GyroSample(e.timestamp, e.values[0], e.values[1], e.values[2])
+            }
 
-                        override fun onAccuracyChanged(
-                            sensor: Sensor?,
-                            accuracy: Int,
-                        ) = Unit
-                    }
-
-                sensorManager.registerListener(listener, sensor, SAMPLING_PERIOD_US, maxReportLatencyUs)
-
-                awaitClose { sensorManager.unregisterListener(listener) }
+        /** Air pressure in hPa, as fast as the barometer reports (it may deliver less often than asked). */
+        fun pressureSamples(): Flow<PressureSample> =
+            events(Sensor.TYPE_PRESSURE, "barometer", PRESSURE_SAMPLING_PERIOD_US, UNBATCHED) { e ->
+                PressureSample(e.timestamp, e.values[0])
             }
 
         /**
@@ -67,17 +56,28 @@ class SensorPipeline
          * relies on elsewhere, not something this method needs to check for itself.
          */
         fun stepEvents(): Flow<Long> =
+            events(Sensor.TYPE_STEP_DETECTOR, "step detector", SensorManager.SENSOR_DELAY_NORMAL, UNBATCHED) { e ->
+                e.timestamp
+            }
+
+        private fun <T> events(
+            type: Int,
+            name: String,
+            samplingPeriodUs: Int,
+            maxReportLatencyUs: Int,
+            map: (SensorEvent) -> T,
+        ): Flow<T> =
             callbackFlow {
-                val sensor = sensorManager.getDefaultSensor(Sensor.TYPE_STEP_DETECTOR)
+                val sensor = sensorManager.getDefaultSensor(type)
                 if (sensor == null) {
-                    close(IllegalStateException("No step detector available on this device"))
+                    close(IllegalStateException("No $name available on this device"))
                     return@callbackFlow
                 }
 
                 val listener =
                     object : SensorEventListener {
                         override fun onSensorChanged(event: SensorEvent) {
-                            trySend(event.timestamp)
+                            trySend(map(event))
                         }
 
                         override fun onAccuracyChanged(
@@ -86,7 +86,7 @@ class SensorPipeline
                         ) = Unit
                     }
 
-                sensorManager.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_NORMAL)
+                sensorManager.registerListener(listener, sensor, samplingPeriodUs, maxReportLatencyUs)
 
                 awaitClose { sensorManager.unregisterListener(listener) }
             }
@@ -95,5 +95,9 @@ class SensorPipeline
             const val UNBATCHED = 0
             private const val SAMPLE_RATE_HZ = 50
             private const val SAMPLING_PERIOD_US = 1_000_000 / SAMPLE_RATE_HZ
+
+            // The LPS25H reports up to 25 Hz.
+            private const val PRESSURE_SAMPLE_RATE_HZ = 25
+            private const val PRESSURE_SAMPLING_PERIOD_US = 1_000_000 / PRESSURE_SAMPLE_RATE_HZ
         }
     }

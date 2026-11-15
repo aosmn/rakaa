@@ -6,12 +6,14 @@ import android.app.NotificationManager
 import android.app.Service
 import android.content.Intent
 import android.os.IBinder
+import android.util.Log
 import com.rakaa.wear.sensors.SensorPipeline
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -50,7 +52,20 @@ class TraceRecordingService : Service() {
         if (collectJob == null) {
             collectJob =
                 scope.launch {
-                    sensorPipeline.accelSamples().collect { traceRecorder.addSample(it) }
+                    launch { sensorPipeline.accelSamples().collect { traceRecorder.addSample(it) } }
+                    // m7-14: a watch without one of these just records without it.
+                    launch {
+                        sensorPipeline
+                            .gyroSamples()
+                            .catch { Log.w(TAG, "No gyroscope: recording without it", it) }
+                            .collect { traceRecorder.addGyro(it) }
+                    }
+                    launch {
+                        sensorPipeline
+                            .pressureSamples()
+                            .catch { Log.w(TAG, "No barometer: recording without it", it) }
+                            .collect { traceRecorder.addPressure(it) }
+                    }
                 }
         }
         return START_STICKY
@@ -82,5 +97,6 @@ class TraceRecordingService : Service() {
     companion object {
         private const val CHANNEL_ID = "trace_recording"
         private const val NOTIFICATION_ID = 1001
+        private const val TAG = "TraceRecording"
     }
 }

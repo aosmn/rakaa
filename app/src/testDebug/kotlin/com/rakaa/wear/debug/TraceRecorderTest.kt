@@ -4,6 +4,8 @@ import android.content.Context
 import android.os.SystemClock
 import androidx.test.core.app.ApplicationProvider
 import com.rakaa.wear.detection.AccelSample
+import com.rakaa.wear.detection.GyroSample
+import com.rakaa.wear.detection.PressureSample
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -62,6 +64,48 @@ class TraceRecorderTest {
                 .associate { it.substringBefore(',') to it.substringAfter(',') }
         assertTrue(metadata.getValue("wallClockAnchorMs").toLong() in wallBefore..wallAfter)
         assertEquals(elapsedAtStart, metadata.getValue("elapsedAnchorNanos").toLong())
+    }
+
+    @Test
+    fun `barometer and gyroscope samples are written beside the accel file (m7-14)`() {
+        recorder.startRecording(TraceMetadata(Wrist.RIGHT, StrapFit.SNUG, PrayerType.FAJR))
+        recorder.addSample(AccelSample(timestampNanos = 1_000L, x = 0f, y = 0f, z = 9.8f))
+        recorder.addGyro(GyroSample(timestampNanos = 1_100L, x = 0.01f, y = -0.02f, z = 0.5f))
+        recorder.addPressure(PressureSample(timestampNanos = 1_200L, hPa = 1012.345f))
+
+        val files = recorder.stopRecording()
+
+        assertEquals(listOf("timestampNanos,x,y,z", "1100,0.01,-0.02,0.5"), checkNotNull(files.gyroCsv).readLines())
+        assertEquals(listOf("timestampNanos,hPa", "1200,1012.345"), checkNotNull(files.pressureCsv).readLines())
+        assertTrue(files.metadataCsv.readLines().contains("sensors,accel+gyro+pressure"))
+        assertTrue(files.gyroCsv!!.name.endsWith("_gyro.csv") && files.pressureCsv!!.name.endsWith("_pressure.csv"))
+    }
+
+    @Test
+    fun `a watch without a barometer or gyroscope still records accel alone`() {
+        recorder.startRecording(TraceMetadata(Wrist.RIGHT, StrapFit.SNUG, PrayerType.FAJR))
+        recorder.addSample(AccelSample(timestampNanos = 1_000L, x = 0f, y = 0f, z = 9.8f))
+
+        val files = recorder.stopRecording()
+
+        assertEquals(null, files.pressureCsv)
+        assertEquals(null, files.gyroCsv)
+        assertTrue(files.metadataCsv.readLines().contains("sensors,accel"))
+    }
+
+    @Test
+    fun `a new recording doesn't carry the previous one's barometer or gyroscope samples`() {
+        recorder.startRecording(TraceMetadata(Wrist.RIGHT, StrapFit.SNUG, PrayerType.FAJR))
+        recorder.addGyro(GyroSample(1L, 0f, 0f, 0f))
+        recorder.addPressure(PressureSample(1L, 1000f))
+        recorder.cancelRecording()
+        recorder.startRecording(TraceMetadata(Wrist.RIGHT, StrapFit.SNUG, PrayerType.FAJR))
+        recorder.addSample(AccelSample(2L, 0f, 0f, 9.8f))
+
+        val files = recorder.stopRecording()
+
+        assertEquals(null, files.pressureCsv)
+        assertEquals(null, files.gyroCsv)
     }
 
     @Test
