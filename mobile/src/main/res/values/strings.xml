@@ -3,4 +3,43 @@
     <string name="app_name">Rakaa</string>
     <string name="setup_title">Rakaa counter</string>
     <string name="reminder_footer">This counter is only a reminder. If you\'re sure of your count, follow your own count.</string>
+    <string name="back">Back</string>
+
+    <!-- Prayer names -->
+    <string name="prayer_fajr">Fajr</string>
+    <string name="prayer_dhuhr">Dhuhr</string>
+    <string name="prayer_asr">Asr</string>
+    <string name="prayer_maghrib">Maghrib</string>
+    <string name="prayer_isha">Isha</string>
+    <string name="prayer_witr">Witr</string>
+    <string name="prayer_other">Other</string>
+
+    <!-- Advanced settings (m8-06), worded as in qadaa-native -->
+    <string name="advanced_title">Advanced</string>
+    <string name="sensitivity_label">Darkness sensitivity (% of room light)</string>
+    <string name="min_sujood_label">Shortest sujood (seconds)</string>
+    <string name="learn_first_rakaa">Learn from the first rakaa</string>
+    <string name="learn_first_rakaa_caption">From rakaa 2, only counts a sujood about as dark as your first ones, so leaning forward to stand isn\'t counted.</string>
+    <string name="vibration_label">Vibration</string>
+    <string name="vibration_off">Off</string>
+    <string name="vibration_at_end">At the end</string>
+    <string name="vibration_each_sujood">Each sujood</string>
+    <string name="dim_screen">Dim the screen while counting</string>
+    <string name="reset_defaults">Reset to defaults</string>
+    <string name="light_stays_on_phone">Light readings stay on your phone.</string>
+
+    <!-- Counter history (m8-06) -->
+    <string name="history_title">Counter history</string>
+    <string name="history_today">Today</string>
+    <string name="history_yesterday">Yesterday</string>
+    <string name="history_empty_title">No counts yet</string>
+    <string name="history_empty_text">Prayers you count with the Rakaa counter appear here. Kept on this phone only.</string>
+    <string name="history_entry_title">%1$s · %2$d rakaa</string>
+    <string name="history_entry_description">%1$d of %2$d sujood · %3$s</string>
+    <string name="history_entry_description_corrected">%1$d of %2$d sujood · %3$s · corrected from %2$d</string>
+    <string name="clear_history">Clear history</string>
+    <string name="clear_history_title">Clear counter history?</string>
+    <string name="clear_history_text">This only clears this phone\'s list.</string>
+    <string name="cancel">Cancel</string>
+    <string name="clear">Clear</string>
 </resources>

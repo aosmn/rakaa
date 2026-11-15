@@ -1,0 +1,36 @@
+syntax = "proto3";
+
+option java_package = "com.rakaa.wear.data";
+option java_multiple_files = true;
+
+// One count that reached Count complete on the phone (m8-06). Separate from
+// the watch's PrayerSessionProto: different fields, different device.
+// detected is the count when it completed; sujood is what the user corrected
+// it to (equal when uncorrected).
+message CounterEntryProto {
+  string id = 1;
+  CounterPrayerProto prayer = 2;
+  int32 rakaat = 3;
+  int32 sujood = 4;
+  int32 detected = 5;
+  int64 completed_at_epoch_millis = 6;
+}
+
+// Mirrors core-detection's CounterPrayer 1:1, hand-mapped in
+// CounterHistoryRepository (same pattern as PrayerTypeProto).
+enum CounterPrayerProto {
+  COUNTER_PRAYER_UNSPECIFIED = 0;
+  COUNTER_PRAYER_FAJR = 1;
+  COUNTER_PRAYER_DHUHR = 2;
+  COUNTER_PRAYER_ASR = 3;
+  COUNTER_PRAYER_MAGHRIB = 4;
+  COUNTER_PRAYER_ISHA = 5;
+  COUNTER_PRAYER_WITR = 6;
+  COUNTER_PRAYER_OTHER = 7;
+}
+
+// Newest first. CounterHistoryRepository drops entries older than 90 days on
+// every read and write.
+message CounterHistoryProto {
+  repeated CounterEntryProto entries = 1;
+}

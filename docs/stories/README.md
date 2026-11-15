@@ -76,7 +76,7 @@ _Added 2026-11-15. Rakaa gets a phone version next to the watch version: a nativ
 - [x] [m8-03-mobile-module-scaffold.md](m8-03-mobile-module-scaffold.md) — `:mobile` phone module (Compose Material 3, Hilt, dark counter theme), building in CI. Built and green (navigation-compose pinned at 2.9.8, since 2.10 needs compileSdk 37; `core-data` minSdk lowered to 29; CI moved to JDK 21 / SDK 36); installed and launched on a real Galaxy S22 Ultra
 - [m8-04-phone-dnd.md](m8-04-phone-dnd.md) — Phone Do Not Disturb during a count, ported from qadaa-native's `qadaa-dnd` module
 - [m8-05-counter-screens.md](m8-05-counter-screens.md) — Setup → countdown → counting → count complete → correction flow
-- [m8-06-counter-settings-history.md](m8-06-counter-settings-history.md) — Advanced settings and counter history, persisted in `core-data`
+- [x] [m8-06-counter-settings-history.md](m8-06-counter-settings-history.md) — Advanced settings and counter history, persisted in `core-data` (atomic `update` on the settings repository; history with an injected wall clock and 90-day pruning; `core-data` 4 and `mobile` 18 tests; persistence confirmed on a real phone)
 
 ## Post-1.0 (not yet broken into stories)
 Taraweeh mode, seated-prayer profile, opt-in labeled recording → TFLite v2 classifier, prayer-times tile defaults. See `DESIGN-WEAROS.md` §5.

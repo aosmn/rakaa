@@ -1,0 +1,30 @@
+syntax = "proto3";
+
+option java_package = "com.rakaa.wear.data";
+option java_multiple_files = true;
+
+// The phone counter's remembered choices (m8-06): the Advanced settings, plus
+// setup choices (travelling, Other's rakaat) and the placement-tip flag.
+//
+// Zero means "never set, use the default" for the numeric fields, since 0 is
+// never a legitimate value for any of them. Out-of-range values (corrupt or
+// from a future version) also fall back to the default -- resolved in one
+// place, CounterSettingsRepository. dim_screen defaults ON, so it's
+// `optional` to tell "never set" apart from an explicit false.
+message CounterSettingsProto {
+  int32 sensitivity_percent = 1;
+  int64 min_sujood_millis = 2;
+  bool learn_first_rakaa = 3;
+  CounterVibrationProto vibration = 4;
+  optional bool dim_screen = 5;
+  bool travelling = 6;
+  int32 other_rakaat = 7;
+  bool tip_seen = 8;
+}
+
+// Zero is OFF itself: the real default.
+enum CounterVibrationProto {
+  COUNTER_VIBRATION_OFF = 0;
+  COUNTER_VIBRATION_AT_END = 1;
+  COUNTER_VIBRATION_EACH_SUJOOD = 2;
+}
