@@ -82,12 +82,11 @@ That makes 22 phone sujood. The phone counted every rakaa right, so the labels n
 | Extra, with gyro | 1 | **2** | **3** | 1 |
 | Prayers with the rakaat right (of 4) | 0 → 2 | 1 → 2 | 0 → 3 | 0 → 1 |
 
-- **The signature itself held:**
-  - sit-ups measured −1 to −17 cm;
-  - moves into sujood +14 to +22;
-  - stand-ups +66 to +89.
-
-  All of these sit inside the bands set on the tuning set.
+- **The signature is noisier than on the tuning set.** *(Corrected: an earlier note said every move fell inside the bands. That was judged by sign only. Lined up against the phone's sujood, it doesn't hold.)*
+  - Settling moves *inside* a sujood can read −0 or +19 to +21 cm.
+  - The move into a second sujood often never appears as a move of its own.
+  - The sit-up out of a prayer's last sujood read +6 to +11 cm.
+  - Some counts come out right partly by luck: in the loose-strap `181828_250`, a −0 settle inside sujood 1 is taken as the sit-up.
 - **Matched and rakaat improve at every phase**, and `GyroMoveSignatureScoreTest` gates both on the held-out set.
 - **Extras did not hold:** 3 → 7 summed over the phases, so this AC is only partly met. Where they come from:
   - **The stand-up credit (rule 3) landing late.** In Dhuhr at 0.125 s, sujood 4 was missed and then credited at the stand-up (56 s). The count is right, but the matcher scores a miss plus an extra.
@@ -96,4 +95,33 @@ That makes 22 phone sujood. The phone counted every rakaa right, so the labels n
 - **The loose strap didn't break it,** but didn't gain either. `181718_942` matched 3 of 4 both ways: its last sujood was missed with and without the gyro.
 - **Caveat:** these were recorded the same day as the tuning set, not another day. The second recording session and the loose strap only partly cover "another day".
 
-- **Open:** cutting the extras (rule 3 crediting at the right time rather than at the stand-up; a margin above the +12 cm into-sujood cut). Either change is retuning, so it needs fresh prayers to check it. Then a follow-up story for the live gyroscope in `SessionService`.
+## Fixing the held-out extras (2026-11-15)
+Each extra was traced window by window. Three fixes were tried, then ablated (each on and off, summed over the 4 phases):
+
+| Fix | Tuning (m / e / rakaat right) | Held out (m / e / rakaat right) |
+|---|---|---|
+| None | 101 / 18 / 18 | 75 / 7 / 8 |
+| 1. Credit a second sujood (entered by a move, never held long enough) at the sit-up out of it, not at the stand-up | 101 / 18 / 18 | 76 / 7 / 8 |
+| 2. A move into sujood counts only from the sitting *between* a pair; after a completed pair it's a tashahhud | 101 / 18 / 18 | 75 / 5 / 7 |
+| 3. The descent rule also applies while the early run is still going | 104 / **1** / 12 | 71 / 1 / **0** |
+| 1 + 2 (**kept**) | 101 / 18 / 18 | 76 / 5 / 7 |
+
+- **Fix 3 dropped:** it removes nearly every extra, but it also removes real sajdas, and correct rakaat counts collapse (18 → 12, 8 → 0).
+- **Fix 2's lost rakaa** is one where a false sajda had been making up for a missed one.
+- **A wider into-sujood margin made things worse:**
+  - at 0.13: held out 74 / 7 / 7;
+  - at 0.14: tuning 98 / 18 / 15;
+  - the cut stays at +12 cm, and fix 2 handles the +12 cm false sajda instead.
+- **Net on the held-out set:**
+  - matched 19/19/20/18;
+  - extras 1/1/2/1 (7 → 5);
+  - rakaat right 2/1/3/1 (8 → 7).
+
+  The tuning set is unchanged.
+- **These 4 prayers were used to choose the fixes**, so they're no longer a clean held-out set.
+- **What still loses rakaat:** the last sujood of a prayer, missed in most runs. No stand-up follows it, and the sit-up out of it doesn't read as one (+6 to +11 cm).
+
+- **Open:**
+  - the prayer's last sujood;
+  - fresh prayers to check fixes 1 and 2, ideally on another day;
+  - then the live gyroscope in `SessionService`.

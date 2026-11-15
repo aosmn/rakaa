@@ -69,6 +69,38 @@ class PrayerStateMachineMoveTest {
     }
 
     @Test
+    fun `a second sujood too restless to confirm is credited as the wrist sits up out of it`() {
+        windows(Posture.SUJOOD, 4)
+        move(-10) // sat up after sajda 1
+        windows(Posture.SUJOOD, 2)
+        move(+15) // into the second sujood
+        // The classifier flickers (as in 182045_418's sujood 4): never 0.8 s of SUJOOD.
+        windows(Posture.OTHER, 2)
+        windows(Posture.SUJOOD, 1)
+        windows(Posture.OTHER, 2)
+        assertEquals(listOf(1), sajdas())
+        move(-5) // out of it, into the tashahhud: credited here, not at a later stand-up
+        assertEquals(listOf(1, 2), sajdas())
+        windows(Posture.SUJOOD, 10)
+        move(+70) // stood up: nothing more
+        assertEquals(listOf(1, 2), sajdas())
+    }
+
+    @Test
+    fun `after a completed pair, an upward move out of the sitting doesn't start a sujood`() {
+        windows(Posture.SUJOOD, 4)
+        move(-10)
+        windows(Posture.SUJOOD, 2)
+        move(+18)
+        windows(Posture.SUJOOD, 4) // pair complete
+        move(-17) // middle tashahhud
+        windows(Posture.SUJOOD, 10)
+        move(+12) // shifting in the tashahhud, on the into-sujood cut
+        windows(Posture.SUJOOD, 6)
+        assertEquals(listOf(1, 2), sajdas())
+    }
+
+    @Test
     fun `standing up after a completed pair credits nothing`() {
         windows(Posture.SUJOOD, 4)
         move(-10)

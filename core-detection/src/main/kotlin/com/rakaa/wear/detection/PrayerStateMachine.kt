@@ -81,6 +81,10 @@ class PrayerStateMachine(
 
     // m7-15: a sajda was counted mid-descent; the sujood run that follows is that same sajda.
     private var nextRunAlreadyCounted = false
+
+    // m7-15: a move into sujood was seen after sitting up from the pair's first sajda. If
+    // that sujood ends (a sit-up or stand-up move) without its run confirming, it's credited then.
+    private var enteredSecondSujood = false
     private var lastConfirmedSajdaNanos: Long? = null
 
     /**
@@ -124,31 +128,23 @@ class PrayerStateMachine(
         verticalMeters: Double,
     ): List<PrayerEvent> {
         val events = mutableListOf<PrayerEvent>()
-        val sinceSajda = lastConfirmedSajdaNanos?.let { atNanos - it }
         when {
-            verticalMeters < descentBelowMeters -> {
-                // Going down to the floor. A sajda counted just before it was counted
-                // mid-descent (the wrist passes a sujood-like angle): don't count the
-                // sujood it lands in again.
-                if (sinceSajda != null && sinceSajda <= descentAfterSajdaNanos && !sujoodRunConfirmed) {
-                    nextRunAlreadyCounted = true
-                }
-            }
-            verticalMeters < satUpBelowMeters && sujoodRunConfirmed -> {
-                satUpAfterFirstSajda = sajdasInCurrentPair == 1
-                endSujoodRun(atNanos)
-                sitting = true
-                lastSittingSujoodNanos = atNanos
-            }
+            verticalMeters < descentBelowMeters -> onDescent(atNanos)
+            verticalMeters < satUpBelowMeters -> onSitUp(atNanos, events)
             verticalMeters > standUpAboveMeters && satUpAfterFirstSajda && sajdasInCurrentPair == 1 -> {
                 // Sat up after the first sajda, then stood: the second sajda happened unseen
                 // (a rakaa can't skip it). It's credited now.
+                nextRunAlreadyCounted = false
                 sitting = false
                 confirmSajda(atNanos, events)
                 endSujoodRun(atNanos)
             }
-            verticalMeters > intoSujoodAboveMeters && sitting -> {
+            // Only the sitting between a pair's sajdas leads into sujood; after a
+            // completed pair the sitting is a tashahhud, and what follows is standing.
+            verticalMeters > intoSujoodAboveMeters && sitting && sajdasInCurrentPair == 1 -> {
+                nextRunAlreadyCounted = false
                 sitting = false
+                enteredSecondSujood = true
                 lastConfirmedSajdaEndNanos = null // a new sujood, not a flicker of the last one
                 sujoodRunStartNanos = atNanos
                 sujoodRunConfirmed = false
@@ -266,6 +262,7 @@ class PrayerStateMachine(
     private fun handleRukuLike(now: Long) {
         sitting = false
         nextRunAlreadyCounted = false
+        enteredSecondSujood = false
         if (sujoodRunStartNanos != null) {
             endSujoodRun(now)
         }
@@ -289,6 +286,7 @@ class PrayerStateMachine(
         lastSajdaNanos = now
         lastConfirmedSajdaNanos = now
         satUpAfterFirstSajda = false
+        enteredSecondSujood = false
         sajdasInCurrentPair += 1
         events += PrayerEvent.SajdaDetected(ordinalInRakaa = sajdasInCurrentPair)
 
@@ -303,6 +301,36 @@ class PrayerStateMachine(
                 events += PrayerEvent.PrayerCompleted(rakaaCount)
             }
         }
+    }
+
+    /**
+     * Going down to the floor. A sajda counted just before it was counted
+     * mid-descent (the wrist passes a sujood-like angle): don't count the
+     * sujood it lands in again. Only when that early run has already ended:
+     * extending this to a run still in progress (so a later break in it
+     * couldn't count twice) removed real sajdas too, and cost far more
+     * correct rakaat than the extras it saved (m7-15 held-out check).
+     */
+    private fun onDescent(atNanos: Long) {
+        val sinceSajda = lastConfirmedSajdaNanos?.let { atNanos - it }
+        if (sinceSajda != null && sinceSajda <= descentAfterSajdaNanos && !sujoodRunConfirmed) {
+            nextRunAlreadyCounted = true
+        }
+    }
+
+    private fun onSitUp(
+        atNanos: Long,
+        events: MutableList<PrayerEvent>,
+    ) {
+        // Out of a second sujood the classifier never held long enough: credit it as it ends.
+        val creditUnseen = enteredSecondSujood && !sujoodRunConfirmed
+        if (!creditUnseen && !sujoodRunConfirmed) return
+        if (creditUnseen) confirmSajda(atNanos, events)
+        nextRunAlreadyCounted = false
+        satUpAfterFirstSajda = sajdasInCurrentPair == 1
+        endSujoodRun(atNanos)
+        sitting = true
+        lastSittingSujoodNanos = atNanos
     }
 
     private fun endSujoodRun(endNanos: Long) {

@@ -15,9 +15,10 @@ import org.junit.Test
  *   25/26/25/25; extras 5/5/5/3 both ways.
  * - **Held-out set**, 4 prayers recorded afterwards and scored without retuning
  *   (18:17-18:22, two with a loose strap): more matched and more rakaat right than
- *   without the gyro. Measured: matched 13/15/16/13 -> 19/18/20/18 of 22; rakaat
- *   right 1 -> 8 of 16 runs. Extras rose, 1/0/1/1 -> 1/2/3/1, so they aren't gated
- *   here; see the story.
+ *   without the gyro. Measured: matched 13/15/16/13 -> 19/19/20/18 of 22; rakaat
+ *   right 1 -> 7 of 16 runs. Extras rose, 1/0/1/1 -> 1/1/2/1, so they aren't gated
+ *   here; see the story. (These 4 were used to choose the m7-15 fixes, so they're no
+ *   longer strictly held out.)
  */
 class GyroMoveSignatureScoreTest {
     private data class Score(
