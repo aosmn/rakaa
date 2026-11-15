@@ -1,8 +1,12 @@
 package com.rakaa.mobile
 
+import android.content.Context
+import android.hardware.Sensor
+import android.hardware.SensorManager
 import androidx.datastore.core.DataStore
 import androidx.datastore.core.DataStoreFactory
 import androidx.datastore.core.Serializer
+import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -12,6 +16,8 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import org.junit.rules.ExternalResource
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.shadows.ShadowSensor
 import java.io.File
 import java.time.Clock
 import java.time.Instant
@@ -40,6 +46,21 @@ class DataStoreRule : ExternalResource() {
     override fun after() {
         scope.cancel()
         Dispatchers.resetMain()
+    }
+}
+
+/**
+ * Gives Robolectric's phone a light sensor (it has none by default, which
+ * shows the counter's "no light sensor" screen). Order it before the Compose
+ * rule, so the sensor exists when the activity launches.
+ */
+class LightSensorRule(
+    private val present: Boolean = true,
+) : ExternalResource() {
+    override fun before() {
+        if (!present) return
+        val sensors = ApplicationProvider.getApplicationContext<Context>().getSystemService(SensorManager::class.java)
+        shadowOf(sensors).addSensor(ShadowSensor.newInstance(Sensor.TYPE_LIGHT))
     }
 }
 

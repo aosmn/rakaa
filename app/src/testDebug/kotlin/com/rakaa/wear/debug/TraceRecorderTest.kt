@@ -23,7 +23,9 @@ class TraceRecorderTest {
 
     @Test
     fun `stopRecording exports accumulated samples and start-time metadata to matching CSV files`() {
-        recorder.startRecording(TraceMetadata(wrist = Wrist.LEFT, strapFit = StrapFit.SNUG, prayerType = PrayerType.DHUHR))
+        recorder.startRecording(
+            TraceMetadata(wrist = Wrist.LEFT, strapFit = StrapFit.SNUG, prayerType = PrayerType.DHUHR),
+        )
         recorder.addSample(AccelSample(timestampNanos = 1_000L, x = 0.1f, y = 0.2f, z = 9.8f))
         recorder.addSample(AccelSample(timestampNanos = 2_000L, x = 0.15f, y = 0.25f, z = 9.7f))
 
@@ -45,7 +47,9 @@ class TraceRecorderTest {
 
     @Test
     fun `OPEN prayer type exports an unspecified expected rakaat count`() {
-        recorder.startRecording(TraceMetadata(wrist = Wrist.LEFT, strapFit = StrapFit.SNUG, prayerType = PrayerType.OPEN))
+        recorder.startRecording(
+            TraceMetadata(wrist = Wrist.LEFT, strapFit = StrapFit.SNUG, prayerType = PrayerType.OPEN),
+        )
         recorder.addSample(AccelSample(timestampNanos = 1_000L, x = 0f, y = 0f, z = 0f))
 
         val files = recorder.stopRecording()

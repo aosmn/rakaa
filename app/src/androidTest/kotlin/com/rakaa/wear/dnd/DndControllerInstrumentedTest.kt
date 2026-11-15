@@ -48,7 +48,10 @@ class DndControllerInstrumentedTest {
             try {
                 val sessionController = DndController(filterAccess, dndStateStore(file))
                 sessionController.startSession()
-                assertEquals(NotificationManager.INTERRUPTION_FILTER_NONE, notificationManager.currentInterruptionFilter)
+                assertEquals(
+                    NotificationManager.INTERRUPTION_FILTER_NONE,
+                    notificationManager.currentInterruptionFilter,
+                )
 
                 // No endSession() call here -- simulates the process dying mid-session.
                 // A fresh DndController + DataStore instance, reading the same file, is
@@ -63,5 +66,6 @@ class DndControllerInstrumentedTest {
             }
         }
 
-    private fun dndStateStore(file: File) = DataStoreFactory.create(serializer = DndStateSerializer, produceFile = { file })
+    private fun dndStateStore(file: File) =
+        DataStoreFactory.create(serializer = DndStateSerializer, produceFile = { file })
 }

@@ -58,4 +58,64 @@
     <string name="clear_history_text">This only clears this phone\'s list.</string>
     <string name="cancel">Cancel</string>
     <string name="clear">Clear</string>
+    <!-- Counter flow (m8-05), worded as in qadaa-native -->
+    <string name="travelling">Travelling (shortened prayers)</string>
+    <string name="placement_tip_title">How to place your phone</string>
+    <string name="placement_tip">Place your phone face-up where your forehead touches the ground, top edge under your forehead. Each sujood is counted when you rise. You can correct the count after salam.</string>
+    <string name="which_prayer">Which prayer?</string>
+    <plurals name="tile_rakaa">
+        <item quantity="one">%d rakaa</item>
+        <item quantity="other">%d rakaa</item>
+    </plurals>
+    <string name="tile_description">Start %1$s, %2$s</string>
+    <string name="other_fewer">One rakaa fewer</string>
+    <string name="other_more">One rakaa more</string>
+    <plurals name="other_start">
+        <item quantity="one">Start · %d rakaa</item>
+        <item quantity="other">Start · %d rakaa</item>
+    </plurals>
+    <string name="dnd_failed">Couldn\'t silence your phone. Try again.</string>
+    <string name="no_sensor">This phone doesn\'t have a light sensor, so the prayer counter can\'t work on it.</string>
+    <string name="too_dark">Too dark to count. Turn on a lamp or move somewhere brighter. A dim light is enough.</string>
+    <string name="try_again">Try again</string>
+
+    <plurals name="prayer_and_rakaa">
+        <item quantity="one">%1$s · %2$d rakaa</item>
+        <item quantity="other">%1$s · %2$d rakaa</item>
+    </plurals>
+    <string name="starting_in">Starting in</string>
+    <string name="step_back">Step back from the phone.</string>
+    <string name="placement_short">Phone face-up, top edge under your forehead.</string>
+    <string name="measuring_room">Measuring the room\'s light…</string>
+    <string name="to_stop">To stop, use your phone\'s Back.</string>
+
+    <string name="counting_label">%1$s · Rakaa</string>
+    <string name="rakaa_of"> of %1$d</string>
+    <string name="sujood_of_two">Sujood %1$d of 2</string>
+    <string name="counting_description">%1$s. Rakaa %2$d of %3$d, sujood %4$d of 2</string>
+    <string name="count_complete">Count complete</string>
+    <string name="count_complete_description">%1$s. Count complete. After salam, tap to continue.</string>
+    <string name="tap_to_continue">After salam, tap to continue</string>
+    <string name="end_counting_title">End counting?</string>
+    <string name="end_counting_text">This count will be lost.</string>
+    <string name="keep_counting">Keep counting</string>
+    <string name="end">End</string>
+
+    <plurals name="of_sujood">
+        <item quantity="one">of %d sujood</item>
+        <item quantity="other">of %d sujood</item>
+    </plurals>
+    <plurals name="as_rakaa">
+        <item quantity="one">= %d rakaa</item>
+        <item quantity="other">= %d rakaa</item>
+    </plurals>
+    <plurals name="as_rakaa_and_sujood">
+        <item quantity="one">= %d rakaa and 1 sujood</item>
+        <item quantity="other">= %d rakaa and 1 sujood</item>
+    </plurals>
+    <string name="remove_sujood">Remove one sujood</string>
+    <string name="add_sujood">Add one sujood</string>
+    <string name="room_went_dark">The room got very dark during this prayer. Check the count.</string>
+    <string name="count_another">Count another</string>
+    <string name="done">Done</string>
 </resources>

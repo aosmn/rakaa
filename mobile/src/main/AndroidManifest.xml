@@ -12,6 +12,9 @@
     <!-- A reboot drops the DND timeout alarm, so leftover silence is cleared at boot. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
+    <!-- Optional haptics while counting (off by default); never sound. -->
+    <uses-permission android:name="android.permission.VIBRATE" />
+
     <application
         android:name=".RakaaApplication"
         android:allowBackup="false"
