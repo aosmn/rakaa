@@ -1,0 +1,15 @@
+key,value
+prayer,Fajr
+rakaat,2
+sensitivityPercent,40
+minSujoodMillis,2000
+learnFirstRakaa,false
+roomLux,42.0
+startedAtWallMs,1794754317692
+ending,Complete
+
+kind,startWallMs,endWallMs,darkestShare,detail
+sujood,1794754334175,1794754336955,0.0,1
+sujood,1794754338978,1794754342161,0.023809523809523808,2
+sujood,1794754356032,1794754359132,0.0,3
+sujood,1794754361232,1794754364895,0.023809523809523808,4

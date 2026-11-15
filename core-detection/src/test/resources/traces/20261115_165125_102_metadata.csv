@@ -1,0 +1,8 @@
+key,value
+wrist,RIGHT
+strapFit,SNUG
+prayerType,DHUHR
+expectedRakaat,4
+wallClockAnchorMs,1794754193250
+elapsedAnchorNanos,25417505328425
+sensors,accel+gyro+pressure
