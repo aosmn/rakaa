@@ -20,6 +20,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -28,13 +29,13 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.rakaa.mobile.R
 import com.rakaa.mobile.ui.BackTopBar
+import com.rakaa.mobile.ui.currentLocale
 import com.rakaa.mobile.ui.labelRes
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
-import java.util.Locale
 
 @Composable
 fun CounterHistoryScreen(
@@ -85,11 +86,12 @@ private fun SectionHeader(
     day: LocalDate,
     today: LocalDate,
 ) {
+    val locale = currentLocale()
     val title =
         when (val t = dayTitle(day, today)) {
             DayTitle.Today -> stringResource(R.string.history_today)
             DayTitle.Yesterday -> stringResource(R.string.history_yesterday)
-            is DayTitle.Date -> t.day.format(DateTimeFormatter.ofPattern("EEE d MMM", Locale.getDefault()))
+            is DayTitle.Date -> t.day.format(DateTimeFormatter.ofPattern("EEE d MMM", locale))
         }
     Text(
         text = title,
@@ -110,14 +112,17 @@ private fun HistoryRow(
             .atZone(zone)
             .format(DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT))
     val description =
-        if (entry.corrected) {
-            stringResource(R.string.history_entry_description_corrected, entry.sujood, entry.detected, time)
-        } else {
-            stringResource(R.string.history_entry_description, entry.sujood, entry.detected, time)
-        }
+        pluralStringResource(
+            if (entry.corrected) R.plurals.history_entry_description_corrected else R.plurals.history_entry_description,
+            entry.detected,
+            entry.sujood,
+            entry.detected,
+            time,
+        )
     ListItem(
         headlineContent = {
-            Text(stringResource(R.string.history_entry_title, stringResource(entry.prayer.labelRes), entry.rakaat))
+            val prayer = stringResource(entry.prayer.labelRes)
+            Text(pluralStringResource(R.plurals.history_entry_title, entry.rakaat, prayer, entry.rakaat))
         },
         supportingContent = { Text(description) },
     )

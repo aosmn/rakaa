@@ -7,6 +7,11 @@
         android:name="android.hardware.sensor.light"
         android:required="false" />
 
+    <!-- Silences the phone while counting (m8-04); the user grants access in system settings. -->
+    <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
+    <!-- A reboot drops the DND timeout alarm, so leftover silence is cleared at boot. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
     <application
         android:name=".RakaaApplication"
         android:allowBackup="false"
@@ -23,5 +28,21 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- DND backstops (m8-04): end the silence if the app can't. -->
+        <receiver
+            android:name=".dnd.DndTimeoutReceiver"
+            android:exported="false" />
+        <receiver
+            android:name=".dnd.DndBootReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
+        <service
+            android:name=".dnd.DndGuardService"
+            android:exported="false"
+            android:stopWithTask="false" />
     </application>
 </manifest>

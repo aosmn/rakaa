@@ -34,8 +34,8 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.rakaa.mobile.R
 import com.rakaa.mobile.ui.BackTopBar
+import com.rakaa.mobile.ui.currentLocale
 import com.rakaa.wear.detection.light.LightDetectionConfig
-import java.util.Locale
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 
@@ -82,6 +82,7 @@ private fun AdvancedControls(
         onCommit = { viewModel.setSensitivityPercent(it.roundToInt()) },
     )
     val minSujood = LightDetectionConfig.MIN_SUJOOD_RANGE_MILLIS
+    val locale = currentLocale()
     StepSlider(
         label = R.string.min_sujood_label,
         value = settings.minSujoodMillis / MILLIS_PER_SECOND,
@@ -89,7 +90,7 @@ private fun AdvancedControls(
             SliderScale(
                 range = minSujood.first / MILLIS_PER_SECOND..minSujood.last / MILLIS_PER_SECOND,
                 steps = ((minSujood.last - minSujood.first) / MIN_SUJOOD_STEP_MILLIS - 1).toInt(),
-                format = { String.format(Locale.getDefault(), "%.1f", it) },
+                format = { String.format(locale, "%.1f", it) },
             ),
         onCommit = { viewModel.setMinSujoodMillis((it * MILLIS_PER_SECOND).roundToLong()) },
     )

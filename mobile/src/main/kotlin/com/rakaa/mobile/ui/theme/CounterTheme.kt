@@ -18,6 +18,8 @@ private val CounterColorScheme =
         surfaceContainerLow = CounterColors.Level1,
         surfaceContainer = CounterColors.Navy,
         surfaceContainerHigh = CounterColors.Level3,
+        // Filled cards (the DND card): qadaa-native's card navy, not M3's grey.
+        surfaceContainerHighest = CounterColors.Level1,
         outline = CounterColors.NavyRaised,
     )
 

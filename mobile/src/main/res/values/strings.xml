@@ -5,6 +5,12 @@
     <string name="reminder_footer">This counter is only a reminder. If you\'re sure of your count, follow your own count.</string>
     <string name="back">Back</string>
 
+    <!-- DND access card on Setup (m8-04), worded as in qadaa-native -->
+    <string name="dnd_card_title">Silence your phone</string>
+    <string name="dnd_card_text">Calls and notifications are silenced while counting, so you don\'t need to touch your phone.</string>
+    <string name="dnd_card_needed">Allow Do Not Disturb to start counting.</string>
+    <string name="dnd_card_allow">Allow Do Not Disturb</string>
+
     <!-- Prayer names -->
     <string name="prayer_fajr">Fajr</string>
     <string name="prayer_dhuhr">Dhuhr</string>
@@ -34,9 +40,19 @@
     <string name="history_yesterday">Yesterday</string>
     <string name="history_empty_title">No counts yet</string>
     <string name="history_empty_text">Prayers you count with the Rakaa counter appear here. Kept on this phone only.</string>
-    <string name="history_entry_title">%1$s · %2$d rakaa</string>
-    <string name="history_entry_description">%1$d of %2$d sujood · %3$s</string>
-    <string name="history_entry_description_corrected">%1$d of %2$d sujood · %3$s · corrected from %2$d</string>
+    <!-- Plurals so languages like Arabic can inflect; in English "rakaa" and "sujood" don't change. -->
+    <plurals name="history_entry_title">
+        <item quantity="one">%1$s · %2$d rakaa</item>
+        <item quantity="other">%1$s · %2$d rakaa</item>
+    </plurals>
+    <plurals name="history_entry_description">
+        <item quantity="one">%1$d of %2$d sujood · %3$s</item>
+        <item quantity="other">%1$d of %2$d sujood · %3$s</item>
+    </plurals>
+    <plurals name="history_entry_description_corrected">
+        <item quantity="one">%1$d of %2$d sujood · %3$s · corrected from %2$d</item>
+        <item quantity="other">%1$d of %2$d sujood · %3$s · corrected from %2$d</item>
+    </plurals>
     <string name="clear_history">Clear history</string>
     <string name="clear_history_title">Clear counter history?</string>
     <string name="clear_history_text">This only clears this phone\'s list.</string>
