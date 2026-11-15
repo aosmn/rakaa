@@ -56,3 +56,14 @@ Blocked by: m8-05-counter-screens.md (the phone counter), m1-02-trace-recorder.m
   - **Emulator:** a simulated Witr wrote `20261115_143941_432_spells.csv` with one `rejected,…,TooShort` (a 0.3 s shade) and two `sujood` rows about 1.5 s long, in wall-clock time.
   - **Watch (SM-R900):** the new build installed over `com.rakaa` with its data kept. A short TraceRecorder recording wrote `wallClockAnchorMs` and `elapsedAnchorNanos`, with the first sample 0.83 s after the anchor. That test recording was then deleted from the watch.
 - **Next, needs the user:** one real prayer with both, following `traces/MANIFEST.md`'s "Recording with the phone as ground truth" section, then commit the pair and read the report.
+
+## Addendum (2026-11-15): first real combined prayer, a Fajr
+
+Phone on the mat (debug build, spell log) and watch on the wrist, but the watch ran a **normal prayer session**, not TraceRecorder, so there's no raw accel trace to replay. Its debug `RakaaDetection` log (every 0.5 s window's posture and confidence, plus events) was enough to line up against the phone. Both files are in `docs/stories/evidence/2026-11-15-fajr/`.
+
+- **Alignment:** window timestamps (elapsed ns) are mapped to wall time with the smallest log-minus-window gap (logs lag by up to 0.22 s of batching).
+- **Phone:** 4 sujood, 2 rakaat, correct. Sujood at 39.7–42.9, 45.5–49.1, 72.6–75.9 and 78.4–81.0 s from the count's start; light back for about 2.5 s between each pair; darkest 1–2 % of a 83 lux room.
+- **Watch:** `SUJOOD` at 0.94–0.99 **continuously** from 37.1 to 49.1 s and from 70.1 to past 84.6 s, **including the sitting between the two sajdas** (43–45 s at 0.98–0.99, and 76–78 s). It confirmed one sajda per rakaa (38.1 s, 71.1 s) and paired them across the two rakaat into one `RakaaCompleted`. Result: `1 rakaa · 2 sajda`, as the session summary showed. This is m7-09's original cross-rakaa mispairing, which m7-10's revert reopened.
+- **What it confirms, independently of the watch's own data:** for this user at natural pace, the wrist's orientation during the sitting between sajdas is indistinguishable from sujood (confidence 0.98–0.99, not borderline). No single-window posture threshold can separate them, as m7-10's 2026-08-24 addendum suspected from watch-only data. The next approach needs a different signal: the movement of sitting up (variance or acceleration through the transition), or a multi-window pattern.
+- **Timing detail for any fix:** the watch leaves sujood within about 0.5 s of the phone seeing light return at the final rise of each pair (49.1 vs 49.1 s), so the clocks agree. But it **enters** sujood about 1.5 s before the phone goes dark (37–38 vs 39.7 s; 70–71 vs 72.6 s), consistent with the hands reaching the ground before the forehead.
+- **For next time:** record with **TraceRecorder** on the watch, so the prayer can be committed as a golden trace with these phone labels and replayed against candidate fixes.
