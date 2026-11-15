@@ -1,12 +1,32 @@
-# Rakaa for Wear OS — Handoff
+# Rakaa (watch + phone) — Handoff
 
-_Last updated: 2026-08-24_
+_Last updated: 2026-11-15_
 
-A Wear OS app that counts sajdas/rakaas from wrist motion during prayer, silences the watch, and stays invisible until the worshipper needs to glance at it. Full product/architecture context: [docs/DESIGN.md](docs/DESIGN.md), [docs/DESIGN-WEAROS.md](docs/DESIGN-WEAROS.md), [docs/PLAN.md](docs/PLAN.md). Backlog: [docs/stories/README.md](docs/stories/README.md).
+Two apps that count sajdas/rakaas during prayer and stay invisible until the worshipper needs to glance at them. A **Wear OS app** (`:app`) counts from wrist motion and silences the watch. A **phone app** (`:mobile`, added 2026-11-15 in M8) lies face-up on the mat and counts each sujood as a dark spell over its light sensor. Both share the `com.rakaa` application ID. Full product/architecture context: [docs/DESIGN.md](docs/DESIGN.md), [docs/DESIGN-WEAROS.md](docs/DESIGN-WEAROS.md), [docs/PLAN.md](docs/PLAN.md). Backlog: [docs/stories/README.md](docs/stories/README.md).
 
 ## Where things stand
 
+**2026-11-15: M8 (phone app) is built.** Rakaa now has a phone version next to the watch version, a native port of the light-sensor counter from `~/projects/qadaa-native`. All six M8 stories are done; two real-world checks are left (see the M8 section below). The watch's M7 situation below is unchanged: nothing in M8 touched watch detection.
+
 **Epics M0–M5 are all done.** M5 (onboarding, calibration & surfaces) closed out with `m5-08`, its last open story. `m5-07`'s ambient-dots follow-up is resolved and user-confirmed on-device. **A new epic, M7 (sajda detection accuracy hardening), was added 2026-08-20 and is sequenced ahead of `m6-05`'s beta rollout** — see below. M6's other unblocked stories (`m6-01`–`m6-04`) remain reasonable parallel picks.
+
+## 2026-11-15: M8 — the phone app
+
+**Why:** the user wanted Rakaa to have a phone version and a watch version, using the rakaa counter already built and hand-tested in `~/projects/qadaa-native` (Expo/React Native, `src/features/LightSensor.js`). It was ported to native Kotlin in this repo rather than shared as JS. Logging prayers to qadaa's server, Full day, the widget and Symbols mode were left out of v1. The apps stay standalone, but share the `com.rakaa` ID so a later phone↔watch link (Wear Data Layer) needs no rename.
+
+**What was built (stories in `docs/stories/m8-0*.md`, each with implementation notes):**
+- **m8-02, light detector** (`core-detection/.../detection/light/`, pure Kotlin): a step-for-step port of qadaa-native's counting loop (flicker merging, LS-26 learn-from-rakaa-1, LS-27 room tracking), plus `RoomCalibrator`, `CounterPrayer` and `CounterProgress`. **Found a real double-count bug in qadaa-native** (its LS-27 replay clears its "skip the counted sujood" flag on an empty `finish()`). Fixed in the port; **qadaa-native still has it** (one-line fix described in m8-02's notes).
+- **m8-03, `:mobile` module**: Compose Material 3 + Hilt, minSdk 29, navy/orange theme from qadaa-native's `theme.js`. navigation-compose is pinned at 2.9.8 (2.10 needs compileSdk 37). `core-data`'s minSdk was lowered to 29. CI moved to JDK 21 and SDK 36 (unverified: nothing has been pushed).
+- **m8-06, settings and history**: new `counter_settings`/`counter_history` protos in `core-data`; Advanced and Counter history screens.
+- **m8-04, phone DND**: an app-owned `AutomaticZenRule`, found by its condition id rather than a saved id, so a crash can't leave the phone silenced. Backstops for timeout, boot, swipe-away and app start. Verified on the emulator that it really silences the device and leaves the user's own DND as it was.
+- **m8-05, the counter flow**: a single `CounterViewModel` state machine (Setup → countdown → counting → Count complete → correction); every stage change goes through `moveTo`, which ends DND once the user is no longer praying. Verified end to end on the emulator by driving its virtual light sensor.
+- **m8-01, shared ID**: the watch moved from `com.rakaa.wear` to `com.rakaa` on the real watch. Data was backed up and restored (checksums match), permissions and DND access re-granted (a new ID is a new app to Android), and the old app uninstalled.
+
+**Still open in M8 (both need a real phone and a real prayer; ask the user first):**
+- m8-05: a real 2-rakaat and 4-rakaat prayer, each counted correctly in a bright room and a dim room.
+- m8-04: a real call from a starred contact stays silent during a count.
+
+**Phone-app tests:** `mobile` has 54 unit tests (Robolectric plus ViewModel tests running whole prayers on virtual time) and 3 device tests (`ANDROID_SERIAL=emulator-5554 ./gradlew :mobile:connectedDebugAndroidTest`). core-detection 94, core-data 4.
 
 ## ⚠️ New epic: M7 — Sajda detection accuracy hardening (added 2026-08-20)
 
@@ -138,6 +158,7 @@ New `androidx.wear.tiles`/`androidx.wear.protolayout` dependencies (no `protolay
 
 ## What's built so far
 
+- **Phone app** (`mobile`, M8): light-sensor rakaa counter. Setup tiles (with Travelling), a 5 s countdown that measures the room, full-screen dimmed counting, Count complete, ± correction, phone DND during the count, Advanced settings, and counter history. Detection is in `core-detection/.../light/`. See the M8 section above.
 - **Detection core** (`core-detection`, pure Kotlin, no Android): `SensorPipeline` → `GravityEstimator` → `WindowFeatureExtractor` → `CalibrationMatcher` (posture classifier) → `PrayerStateMachine` (rakaa/sajda counting), wired together by `DetectionPipeline`. 100% accuracy / 0 false rakaat on a 12-trace golden regression suite.
 - **Live session** (`app`): foreground `SessionService` with wake lock, DND save/set/restore (persisted before change, restored in `finally`), Start → Session → Summary flow, ambient mode with dimmed numeral + sajda-progress dots, touch lock + swipe-dismiss block during a session, walk-away/button/timeout session ending (plus an on-screen bottom-edge long-press fallback since the hardware stem button never reaches the app on this OEM), Ongoing Activity notification pin.
 - **Haptics** (`HapticsController`): sajda tick, rakaa-count pulse, final-rakaa cue — real `Vibrator` API. The rakaa-count tap was lengthened (80ms → 160ms, 120ms → 200ms without amplitude control) after real on-device feedback that rakaa 1's single tap read too close to the sajda tick; the texture contrast itself (faint/short vs firm/longer) is now confirmed working.
@@ -154,18 +175,23 @@ New `androidx.wear.tiles`/`androidx.wear.protolayout` dependencies (no `protolay
 
 ## Known open gaps (not blocking, but real)
 
-- **`m7-09` is implemented (2026-08-22) but not yet verified on-device.** The mechanism that missed sajdas on 2026-08-22 is now fixed in code (golden suite + new unit tests green), but hasn't been confirmed against a real prayer yet — a known, partial fix (see its own "known limitation" note). Treat live counting as improved-but-not-yet-reconfirmed until a real on-device prayer check happens.
+- **(Stale as of 2026-08-23; see the M7 sections above for what happened next.)** **`m7-09` is implemented (2026-08-22) but not yet verified on-device.** The mechanism that missed sajdas on 2026-08-22 is now fixed in code (golden suite + new unit tests green), but hasn't been confirmed against a real prayer yet — a known, partial fix (see its own "known limitation" note). Treat live counting as improved-but-not-yet-reconfirmed until a real on-device prayer check happens.
 - **`m7-01`/`m7-02` are now genuinely committed** (`43f6f83`), closing a real discrepancy this doc previously got wrong. A separate undocumented haptics change found in the same uncommitted tree is committed too (`aef2ca5`) but flagged — see the M7 section above for the open follow-up it raised.
 - **`m7-02`'s dropped lean negative example**: every calibrated profile now has `leanCentroid = null` — the tashahhud-lean false-sajda pattern m2-03 originally fixed is unguarded again. `m7-03` (confidence-margin confirmation) is now done but doesn't close this specific gap on its own (a margin needs a negative example to measure against; there's still no lean reference for calibrated users) — `m7-04` (longer sustained-hold) is the remaining mitigation. Deliberate, documented, and proven by a dedicated test (`CalibrationMatcherTest`) — not an oversight, but a real live-counting risk until `m7-04` lands.
 - **Original false-sajda field report (9 sajdas instead of 8 on Asr), still not directly confirmed**: predates the calibration wizard being used for real (that Asr session ran on the hardcoded default profile, per its timing), so the 2026-08-20 root-cause below doesn't explain *this* specific report — the tashahhud-lean hypothesis (`leanCentroid`'s mitigation not guaranteeing zero on thin single-person data) remains the leading, still-unconfirmed theory for it specifically. `m7-05`'s persistent diagnostics are aimed at finally catching whichever mechanism causes the next one, with real evidence.
 - **Left wrist**: currently detects zero sajdas — `m2-03`'s addendum, fix tracked as `m6-07`, deliberately sequenced last pending more left-wrist data.
 - **AOD (Always-On Display)**: can't be force-enabled by the app (no permission for that); `m4-06` detects it being off and explains once, but a real device quirk (Samsung power management reverting even an `adb`-level override) means this stays a cosmetic gap, not a counting-correctness one.
 - **`m1-03` diverse data collection** is still short (1 person, 1 wrist, 1 strap fit) — everything built on top of it (all of M2 onward) is accepted risk pending more real-world traces, per the user's own explicit earlier decision.
-- **Nothing has been pushed to `origin/main`** — local `main` is ~59 commits ahead of `origin/main`. CI (`m0-02`) has never actually run against real pushes.
+- **Unpushed work:** `origin/main` is at `bdbab01` (2026-08-24), so everything up to then has been pushed (the earlier "~59 commits ahead" note was stale). Local `main` is 7 commits ahead: the September JDK 21 commit and the M8 work. Whether CI has ever run on GitHub hasn't been checked; the JDK 21 / SDK 36 CI change from m8-03 hasn't run yet.
+- **Flaky watch tests under CPU load:** `app`'s `SettingsViewModelTest` (60 s `runTest` timeout) and `TraceRecorderTest`'s distinct-files case (millisecond trace IDs) fail intermittently while the emulator is running. They passed 3/3 with it paused. Worth hardening.
+- **qadaa-native's double-count bug** (found in m8-02) is still unfixed in that repo.
 
 ## Environment notes (for picking this up on a different machine)
 
 - **Installed package names (m8-01, 2026-11-15): both apps are `com.rakaa`**: the watch (Wear APK) and the phone (`:mobile`) share one application ID, which the Wear Data Layer needs. The watch's Kotlin namespace is still `com.rakaa.wear`, so a component must be written in full: `am start -n com.rakaa/com.rakaa.wear.MainActivity`. The shorthand `com.rakaa/.MainActivity` looks for `com.rakaa.MainActivity` and fails. The phone app's is `com.rakaa/com.rakaa.mobile.MainActivity`. Watch data is now under `run-as com.rakaa` and traces under `/sdcard/Android/data/com.rakaa/files/traces/`. Older notes below that say `com.rakaa.wear` describe the app before the move.
+- **Testing the phone app: use the emulator, not the user's phone** (the user asked for this, 2026-11-15). Start the `Pixel_10` AVD (Android 17, KVM, has a virtual light sensor) in the background with `~/Android/Sdk/emulator/emulator -avd Pixel_10 -no-boot-anim -no-snapshot-save`, and target it with `adb -s emulator-5554`. Act out a prayer by setting its light: `adb -s emulator-5554 emu sensor set light 100` for the room, `5` for a sujood. Don't `kill -STOP` it to save CPU: the background runner treats that as an exit and the emulator dies. A freshly booted emulator can freeze ("System UI isn't responding"); tap Wait, and expect delayed taps to land afterwards. Real-world checks (actual prayers, real calls) still need the user's phone (Galaxy S22 Ultra, `192.168.1.6`); ask first.
+- **Use the SDK's adb, `~/Android/Sdk/platform-tools/adb`** (37.x). The Debian `/usr/bin/adb` (34.0.5) comes first on PATH and can't pair over Wi-Fi ("protocol fault"). To pair with the `!` prompt, put the code on the same line: `adb pair <ip>:<pairing-port> <code>`. Then `adb mdns services` gives the connect port, which changes after pairing and whenever Wireless debugging restarts. Watch: `192.168.1.24`; phone: `192.168.1.6`.
+- **`.editorconfig` sets `max_line_length = 120`**, matching detekt; without it ktlint (140) and detekt (120) kept undoing each other.
 - JDK 21 via asdf (`.tool-versions` in repo root), not the machine's global JDK.
 - `compileSdk`/`targetSdk` pinned to **36** — several dependency versions needed stepping down from absolute-latest because those required `compileSdk 37`, not installable anywhere yet. Don't casually bump without checking `gradle/libs.versions.toml` still resolves.
 - A Samsung Galaxy Watch (SM-R900) is paired over Wi-Fi debugging (`adb devices -l` should show `adb-RFAT73J3KNP-...`). The transport ID changes across reconnects but the device ID stays stable; if it's a new session or the pairing expired, re-pair via the watch's Developer Options → Wireless debugging.
@@ -181,6 +207,8 @@ New `androidx.wear.tiles`/`androidx.wear.protolayout` dependencies (no `protolay
 - **This watch's screen timeout is aggressive** (a few seconds) relative to this tool's own per-command round-trip latency — a `wake` + `tap`/`swipe` + separate `screencap` as three separate `adb` invocations reliably lets the screen (and sometimes the whole Activity, backgrounding to the watch face) go dark in between, especially right after `am start`. Chain the whole interaction — wake, waits, taps/swipes, and `screencap -p /sdcard/x.png` — into *one* `adb shell "..."` multi-line command (with on-device `sleep`, not a separate tool round-trip), then `adb pull` the result separately; this reliably avoided the flakiness `m5-04`'s on-device verification hit repeatedly with the naive multi-command approach. For anything that must persist and be independently verifiable regardless of UI timing, also cross-check the real DataStore file directly (`adb shell run-as com.rakaa cat .../datastore/x.pb`, pulled and hand-decoded against the `.proto` wire format if no `protoc` is available locally) rather than relying solely on a screenshot.
 
 ## How to resume implementation work
+
+**Phone app (M8):** the only open items are the two real-world checks in the M8 section. Beyond v1, see each m8 story's "not ported" notes: Setup's early too-dark warning, count position/brightness/Symbols, Full day, and resuming after process death. A phone↔watch link (the reason for the shared ID) isn't designed yet; it needs a story first. On the watch side, everything below still applies.
 
 Each story in `docs/stories/` is self-contained. To pick one up: `/implement-story <story-id>` (e.g. `/implement-story m5-04-history-screen`). The skill definition is at `.claude/skills/implement-story/SKILL.md` — it reads the story, checks dependencies, writes tested code respecting the module boundaries in `PLAN.md`, and closes the loop by ticking boxes in the story file and `docs/stories/README.md`.
 
