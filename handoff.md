@@ -1,6 +1,6 @@
 # Rakaa (watch + phone) — Handoff
 
-_Last updated: 2026-11-15_
+_Last updated: 2026-11-15 (evening)_
 
 Two apps that count sajdas/rakaas during prayer and stay invisible until the worshipper needs to glance at them. A **Wear OS app** (`:app`) counts from wrist motion and silences the watch. A **phone app** (`:mobile`, added 2026-11-15 in M8) lies face-up on the mat and counts each sujood as a dark spell over its light sensor. Both share the `com.rakaa` application ID. Full product/architecture context: [docs/DESIGN.md](docs/DESIGN.md), [docs/DESIGN-WEAROS.md](docs/DESIGN-WEAROS.md), [docs/PLAN.md](docs/PLAN.md). Backlog: [docs/stories/README.md](docs/stories/README.md).
 
@@ -9,6 +9,42 @@ Two apps that count sajdas/rakaas during prayer and stay invisible until the wor
 **2026-11-15: M8 (phone app) is built.** Rakaa now has a phone version next to the watch version, a native port of the light-sensor counter from `~/projects/qadaa-native`. All six M8 stories are done; two real-world checks are left (see the M8 section below). The watch's M7 situation below is unchanged: nothing in M8 touched watch detection.
 
 **Epics M0–M5 are all done.** M5 (onboarding, calibration & surfaces) closed out with `m5-08`, its last open story. `m5-07`'s ambient-dots follow-up is resolved and user-confirmed on-device. **A new epic, M7 (sajda detection accuracy hardening), was added 2026-08-20 and is sequenced ahead of `m6-05`'s beta rollout** — see below. M6's other unblocked stories (`m6-01`–`m6-04`) remain reasonable parallel picks.
+
+## 2026-11-15 (evening): watch sajda accuracy, m7-12 → m7-15
+
+**Where it stands:** `m7-15` (gyro move signature, offline only) is built and committed (`3292307`); its validation AC is only partly met. Nothing live has changed on the watch; `SessionService` still runs accelerometer-only.
+
+**The chain:**
+- **`m7-12`:** the phone's light-sensor spell log is ground truth for watch traces. `PhoneGroundTruthReportTest` and `GroundTruth.kt` (`compareWithPhone`, `scoreAgainstPhone`) line the two up. The watch's main failure is merging each sajda pair, because the sitting between them reads as sujood.
+- **`m7-13`:** no single-window accelerometer signal separates that sitting from sujood.
+- **`m7-14`:** TraceRecorder now records the gyroscope (100 Hz) and the barometer (10 Hz). The barometer is useless in prayer. Gyro-aided, velocity-zeroed integration of each move between stills gives a usable up/down *signature*; it isn't a literal height.
+- **`m7-15`:** `MoveSignatureTracker` and `PrayerStateMachine.onMove` (sit-up, into the second sujood, stand-up credit, descent rule) are fed through `DetectionPipeline.process(samples, gyro)`. With empty `gyro` the pipeline behaves exactly as before; golden 13/13.
+
+**Scores** (wizard profile, each trace replayed at 4 window phases), gated by `GyroMoveSignatureScoreTest`:
+
+| | Matched | Extras | Right rakaat count |
+|---|---|---|---|
+| Tuning set (5 prayers, `20261115_16*`, 28 sujood) | 18–21 → 25–26 | unchanged, 18 summed | 8 → 18 of 20 runs |
+| Second set (4 prayers, `20261115_18*`, 22 sujood; two Fajr with a loose strap) | 13–16 → 18–20 | 3 → 5 | 1 → 7 of 16 |
+
+- I used the second set to choose two fixes (credit an unheld second sujood as it ends; no sujood straight out of a tashahhud), so it's no longer a clean held-out set.
+- The story has the ablation, including a dropped third fix that cost real sajdas.
+
+**What's next, in order:**
+1. **The prayer's last sujood is missed in most runs.** No stand-up follows it to credit it, and the sit-up out of it reads +6 to +11 cm, not negative. This is the biggest remaining rakaat loss.
+2. **The signature is noisier than the tuning set suggested.** Settling moves inside a sujood can read −0 or +20 cm, and the move into a second sujood often isn't a separate move. See the story's corrected note.
+3. **Fresh paired prayers, ideally on another day,** to check the current rules untouched. The process:
+   - TraceRecorder on the watch plus the phone counter (debug build) on the mat.
+   - Pull the watch traces from `/sdcard/Android/data/com.rakaa/files/traces/` and the phone's spell log from `/sdcard/Android/data/com.rakaa/files/spells/`.
+   - Pair each watch trace with the phone log that started just before it, and save the log as `<traceId>_phone_spells.csv` next to the trace.
+   - Add a `_phone_fixes.csv` if a phone count wasn't a sujood.
+4. **Only if offline holds up:** a new story for the live gyroscope in `SessionService` (battery, batching, still detection at live latency).
+
+**Device notes from this session:**
+- The phone counter needs min sujood 2 s, or a lean forward counts as a sujood.
+- The watch pairs with `adb pair <ip>:<pairing port> <code>` (use the SDK adb at `~/Android/Sdk/platform-tools/adb`), then appears via mdns as `adb-RFAT73J3KNP-...`.
+- A stuck watch session ends with a long-press on the gold bottom bar.
+- `SettingsViewModelTest` (`:app`) timed out twice in full runs and passed when run alone; it looks flaky, unrelated to detection.
 
 ## 2026-11-15: M8 — the phone app
 
@@ -208,7 +244,7 @@ New `androidx.wear.tiles`/`androidx.wear.protolayout` dependencies (no `protolay
 
 ## How to resume implementation work
 
-**Ground truth for the watch (m7-12, built 2026-11-15):** the phone (debug build) now saves each count's dark-spell times, and the watch's TraceRecorder anchors its traces to the wall clock. `PhoneGroundTruthReportTest` lines them up and reports, per phone sujood, whether the watch matched, missed it, or added an extra. **Done 2026-11-15: 5 paired prayers (3 Fajr, 2 Dhuhr) are committed; the baseline is 19/28 sujood matched under the wizard profile (see m7-12's last addendum), and the misses are the second sujood of each pair. Next: a new M7 story to find a signal that separates the sitting between sajdas from sujood, scored with this report. Originally the plan was one real prayer with both devices**: watch TraceRecorder on the wrist, phone counter on the mat, as in `traces/MANIFEST.md`. Commit the pair and read the report; that's the independent evidence m7-10 and m7-04 have been missing.
+**Watch sajda accuracy (m7-12 → m7-15):** see the "2026-11-15 (evening)" section at the top. The next step there is the prayer's last sujood, then fresh paired prayers.
 
 **Phone app (M8):** the only open items are the two real-world checks in the M8 section. Beyond v1, see each m8 story's "not ported" notes: Setup's early too-dark warning, count position/brightness/Symbols, Full day, and resuming after process death. A phone↔watch link (the reason for the shared ID) isn't designed yet; it needs a story first. On the watch side, everything below still applies.
 
