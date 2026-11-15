@@ -46,15 +46,17 @@ class DetectionPipeline(
     private val windowFeatureExtractor: WindowFeatureExtractor = WindowFeatureExtractor(),
     private val inactivityTimeoutNanos: Long = PrayerStateMachine.DEFAULT_INACTIVITY_TIMEOUT_NANOS,
     private val onWindowClassified: WindowClassifiedListener = { _, _ -> },
+) {
     /**
-     * m7-15: the session's gyroscope readings, time-ordered. When present, each
+     * [gyro] (m7-15): the session's gyroscope readings, time-ordered. When present, each
      * wrist move's signature ([MoveSignatureTracker]) also feeds the state machine
      * ([PrayerStateMachine.onMove]); when empty (every trace before m7-14, and live
      * sessions today), the pipeline behaves exactly as before.
      */
-    private val gyro: List<GyroSample> = emptyList(),
-) {
-    fun process(samples: Flow<AccelSample>): Flow<PrayerEvent> =
+    fun process(
+        samples: Flow<AccelSample>,
+        gyro: List<GyroSample> = emptyList(),
+    ): Flow<PrayerEvent> =
         flow {
             var currentWindowNanos = 0L
             // Constructed lazily, on the first window, not eagerly here: PrayerStateMachine

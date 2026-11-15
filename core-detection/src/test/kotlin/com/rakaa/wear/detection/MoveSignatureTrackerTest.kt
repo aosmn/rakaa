@@ -20,18 +20,26 @@ class MoveSignatureTrackerTest {
     private val step = 20_000_000L // 50 Hz
 
     /**
+     * How the device is held: gravity reads along [gravityAxis] at rest, and it
+     * turns about its y axis at [turnRadPerSec] during the move.
+     */
+    private data class Pose(
+        val gravityAxis: Int = 2,
+        val turnRadPerSec: Double = 0.0,
+    )
+
+    /**
      * Builds accel (and gyro) for: [stillBefore] s still, a [moveSeconds] s vertical move of
-     * [displacement] metres, then [stillAfter] s still. The device is tilted so gravity reads
-     * along [gravityAxis] at rest, and turns about its y axis at [turnRadPerSec] during the move.
+     * [displacement] metres, then [stillAfter] s still, with the device held as [pose] says.
      */
     private fun scenario(
         displacement: Double,
         moveSeconds: Double = 0.5,
         stillBefore: Double = 1.0,
         stillAfter: Double = 1.0,
-        gravityAxis: Int = 2,
-        turnRadPerSec: Double = 0.0,
+        pose: Pose = Pose(),
     ): Pair<List<AccelSample>, List<GyroSample>> {
+        val (gravityAxis, turnRadPerSec) = pose
         val amplitude = displacement * 2 * PI / (moveSeconds * moveSeconds)
         val total = stillBefore + moveSeconds + stillAfter
         val accel = mutableListOf<AccelSample>()
@@ -84,14 +92,14 @@ class MoveSignatureTrackerTest {
 
     @Test
     fun `world up comes from the still before, whatever way the watch faces`() {
-        val (accel, gyro) = scenario(displacement = 0.25, gravityAxis = 0)
+        val (accel, gyro) = scenario(displacement = 0.25, pose = Pose(gravityAxis = 0))
         assertEquals(0.25, moves(accel, gyro).single().verticalMeters, 0.02)
     }
 
     @Test
     fun `the gyroscope keeps up correct while the wrist turns during the move`() {
         val turn = 1.2 // rad/s for 0.5 s: about 34 degrees
-        val (accel, gyro) = scenario(displacement = 0.20, turnRadPerSec = turn)
+        val (accel, gyro) = scenario(displacement = 0.20, pose = Pose(turnRadPerSec = turn))
         assertEquals(0.20, moves(accel, gyro).single().verticalMeters, 0.03)
         // Without the gyro, the turn leaks into "up" and the estimate is off.
         val noGyro = moves(accel, gyro.map { it.copy(y = 0f) }).single().verticalMeters

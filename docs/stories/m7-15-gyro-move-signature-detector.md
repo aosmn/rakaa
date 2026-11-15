@@ -23,17 +23,17 @@ All in `core-detection`, pure Kotlin, so it replays on recorded traces.
 4. **Fallback:** when no gyro samples are available (all traces before m7-14, or a watch without a gyroscope), the pipeline behaves exactly as today.
 
 ## Acceptance criteria
-- [ ] **Move segmentation and move signature** implemented in `core-detection`, with unit tests:
+- [x] **Move segmentation and move signature** implemented in `core-detection`, with unit tests:
   - synthetic still / move / still sequences with known displacement and rotation;
-  - on the m7-14 bench recording's numbers (the clean lifts ≈ +23 and −20 cm), re-recorded as a small fixture if needed.
-- [ ] **The detector uses it:** `DetectionPipeline` (or a new component it composes) accepts an optional gyro stream and applies the posture rule inside sujood stretches. Without gyro data, its output is identical to today's on every committed trace.
-- [ ] **Scored offline with the m7-12 report** on the 5 gyro traces, under the wizard profile:
+  - on the m7-14 bench recording's numbers (the clean lifts ≈ +23 and −20 cm), re-recorded as a small fixture if needed. *(Not done: the bench run wasn't kept as a trace. The synthetic tests cover sign, size, tilt and rotation instead.)*
+- [x] **The detector uses it:** `DetectionPipeline` (or a new component it composes) accepts an optional gyro stream and applies the posture rule inside sujood stretches. Without gyro data, its output is identical to today's on every committed trace.
+- [x] **Scored offline with the m7-12 report** on the 5 gyro traces, under the wizard profile:
   - **more phone sujood matched than 18/28, with no more than today's 5 extras**;
   - per-trace before/after recorded in this story.
-- [ ] **Robust to start time:** the same score holds with each trace replayed from 4 different starting points (the first 0, 0.125, 0.25 and 0.375 s of samples dropped). m7-12 found window phase can flip a result.
-- [ ] **Golden suite unchanged:** all 13 golden traces still green (PLAN A3). They have no gyro data, so they exercise the fallback.
+- [x] **Robust to start time:** the same score holds with each trace replayed from 4 different starting points (the first 0, 0.125, 0.25 and 0.375 s of samples dropped). m7-12 found window phase can flip a result.
+- [x] **Golden suite unchanged:** all 13 golden traces still green (PLAN A3). They have no gyro data, so they exercise the fallback.
 - [ ] **Validated beyond the tuning data:** the user records at least 3 more phone-labelled prayers on another day (TraceRecorder with gyro; ideally including a looser strap). The change is scored on them **without retuning** and must still beat the current pipeline there.
-- [ ] **No live change in this story.** Running the gyroscope in `SessionService` (battery cost, A7 batching, still segmentation at live latency) is a follow-up story, written only if the offline result holds.
+- [x] **No live change in this story.** Running the gyroscope in `SessionService` (battery cost, A7 batching, still segmentation at live latency) is a follow-up story, written only if the offline result holds.
 
 ## Notes
 - Thresholds (stillness, minimum still length, the up/down cut) must be tuned on the 5 traces and then *checked* on the new ones, not tuned on all of them together.
@@ -43,19 +43,26 @@ All in `core-detection`, pure Kotlin, so it replays on recorded traces.
 ## Dependencies
 Blocked by: m7-14-wrist-height-signal.md (gyro recording, the 5 traces, the analysis), m7-12-phone-ground-truth.md (report and labels).
 
-## Progress (2026-11-15, work in progress)
+## Result (2026-11-15)
 - **Built:**
   - `GravityFilter`, extracted from `GravityEstimator` and shared;
-  - `MoveSignatureTracker` (a port of m7-14's `gyro_zupt.py`; minimum still 0.4 s);
-  - `PrayerStateMachine.onMove` with four rules: sit-up → sitting; up from sitting → a new sujood run; stand-up after sitting up from sajda 1 → credit the unseen sajda 2; a descent within 3 s after a sajda → the sujood it lands in is the same sajda;
-  - `DetectionPipeline(gyro = …)`, which is unchanged when the list is empty.
-- **Scored offline** (wizard profile, 5 gyro traces, offsets 0/0.125/0.25/0.375 s): today **18/20/19/19 of 28 matched, 5/5/5/3 extra**, with the move rule **25/26/25/25, 5/5/5/3 extra**. Rakaat correct in 18/20 trace-offset runs against today's 8/20.
-  - **Caveat:** rule B (the credit on standing) and the 0.4 s still were designed after inspecting `165125_102` and `164731_653`, so there's no clean held-out set. The other-day prayers stay the real test.
-- **Tests:** `MoveSignatureTrackerTest` (7), `PrayerStateMachineMoveTest` (9). core-detection 131/131; golden 13/13.
-- **Still to do:**
-  - fix the ktlint/detekt findings;
-  - a permanent regression test locking in the score (the scratch scorer was deleted);
-  - the report test printing a gyro column;
-  - ticking the ACs;
-  - the README entry;
-  - validation on new prayers from another day.
+  - `MoveSignatureTracker`, a port of m7-14's `gyro_zupt.py` (still: dynamic acceleration < 1 m/s² for ≥ 0.4 s; moves longer than 6 s are dropped);
+  - `PrayerStateMachine.onMove`, with four rules:
+    - a sit-up (< +5 cm) after a confirmed sajda → sitting;
+    - up from sitting (> +12 cm) → a new sujood run;
+    - standing up (> +45 cm) after sitting up from sajda 1 → credit the unseen sajda 2;
+    - a descent (< −30 cm) within 3 s of a sajda → the sujood it lands in is the same sajda;
+  - `DetectionPipeline.process(samples, gyro)`, which is unchanged when `gyro` is empty (the golden suite runs that way).
+- **Score** (wizard profile, 5 gyro traces, 28 phone sujood), locked in by `GyroMoveSignatureScoreTest`:
+
+  | First samples dropped | 0 s | 0.125 s | 0.25 s | 0.375 s |
+  |---|---|---|---|---|
+  | Matched, without gyro | 18 | 21 | 19 | 19 |
+  | Matched, with gyro | **25** | **26** | **25** | **25** |
+  | Extra, both | 5 | 5 | 5 | 3 |
+
+  - The rakaat count was right in 18 of the 20 trace-phase runs, against 8 of 20 without gyro.
+  - Per-trace before and after: `PhoneGroundTruthReportTest` now prints a "wizard profile + gyro (m7-15)" block for each gyro trace.
+- **Caveat:** rule 3 (the credit on standing) and the 0.4 s still were designed after inspecting `165125_102` and `164731_653`, so there's no clean held-out set. The other-day prayers (the open AC) are the real test.
+- **Tests:** `MoveSignatureTrackerTest` (7), `PrayerStateMachineMoveTest` (9), `GyroMoveSignatureScoreTest` (1). core-detection 132/132; golden 13/13.
+- **Open:** validation on 3+ phone-labelled prayers from another day (record with TraceRecorder + the phone, ideally with a looser strap). Then a follow-up story for the live gyroscope in `SessionService`.

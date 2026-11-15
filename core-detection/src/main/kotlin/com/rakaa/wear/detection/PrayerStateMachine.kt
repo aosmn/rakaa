@@ -110,21 +110,6 @@ class PrayerStateMachine(
     }
 
     /**
-     * No staleness/expiry check of its own, deliberately: [handleOther] is the *sole*
-     * authority on when a run has gone stale (killing it via [endSujoodRun] once
-     * [sujoodFlickerToleranceNanos] is exceeded). Every window is classified as exactly
-     * one of `SUJOOD`/`OTHER`/`RUKU_LIKE`, so between any two `SUJOOD` windows every
-     * intervening window already passed through [handleOther] or [handleRukuLike] — if
-     * [sujoodRunStartNanos] is still non-null here, the run is guaranteed still fresh.
-     * (An earlier version re-checked staleness here too, against [lastSujoodSampleNanos]
-     * — redundant, and actively wrong: [lastSujoodSampleNanos] only advances on real
-     * `SUJOOD` samples, so a *tolerated* `OTHER` window in between made this second
-     * check see a gap [handleOther] had already correctly decided to forgive, forcing a
-     * false reset mid-hold. A real live capture caught this producing a false rakaa —
-     * see [PrayerStateMachineTest]'s dedicated regression case.)
-     */
-
-    /**
      * m7-15: a wrist move between two still periods and its vertical
      * displacement on [MoveSignatureTracker]'s estimate. Below
      * [satUpBelowMeters] it's the move into the sitting between sajdas (or the
@@ -173,6 +158,20 @@ class PrayerStateMachine(
         return events
     }
 
+    /**
+     * No staleness/expiry check of its own, deliberately: [handleOther] is the *sole*
+     * authority on when a run has gone stale (killing it via [endSujoodRun] once
+     * [sujoodFlickerToleranceNanos] is exceeded). Every window is classified as exactly
+     * one of `SUJOOD`/`OTHER`/`RUKU_LIKE`, so between any two `SUJOOD` windows every
+     * intervening window already passed through [handleOther] or [handleRukuLike] — if
+     * [sujoodRunStartNanos] is still non-null here, the run is guaranteed still fresh.
+     * (An earlier version re-checked staleness here too, against [lastSujoodSampleNanos]
+     * — redundant, and actively wrong: [lastSujoodSampleNanos] only advances on real
+     * `SUJOOD` samples, so a *tolerated* `OTHER` window in between made this second
+     * check see a gap [handleOther] had already correctly decided to forgive, forcing a
+     * false reset mid-hold. A real live capture caught this producing a false rakaa —
+     * see [PrayerStateMachineTest]'s dedicated regression case.)
+     */
     private fun handleSujood(
         now: Long,
         events: MutableList<PrayerEvent>,
@@ -351,7 +350,10 @@ class PrayerStateMachine(
         // against more real field data as it accumulates, not treated as final.
         const val DEFAULT_DECISIVE_OTHER_CONFIDENCE = 0.97
 
-        /** m7-15: move signatures, from m7-14's 14 sajda pairs (into the sitting −2 to −18 cm, into sujood +15 to +23). */
+        /**
+         * m7-15: move signatures, from m7-14's 14 sajda pairs
+         * (into the sitting −2 to −18 cm, into sujood +15 to +23).
+         */
         const val DEFAULT_SAT_UP_BELOW_METERS = 0.05
         const val DEFAULT_INTO_SUJOOD_ABOVE_METERS = 0.12
 

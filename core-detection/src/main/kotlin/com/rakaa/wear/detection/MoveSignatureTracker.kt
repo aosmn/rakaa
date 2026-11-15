@@ -56,16 +56,14 @@ class MoveSignatureTracker(
 
     private fun onStillSample(sample: AccelSample): WristMove? {
         val start = stillStartNanos ?: sample.timestampNanos.also { stillStartNanos = it }
-        if (stillReported) {
-            trimToStillTail()
-            return null
+        var move: WristMove? = null
+        if (!stillReported && sample.timestampNanos - start >= MIN_STILL_NANOS) {
+            // The still is established: the move before it, if any, ended where the still began.
+            stillReported = true
+            move = moveStartIndex?.let { measure(it, start) }?.let { WristMove(sample.timestampNanos, it) }
+            moveStartIndex = null
         }
-        if (sample.timestampNanos - start < MIN_STILL_NANOS) return null
-        stillReported = true
-        val moveStart = moveStartIndex
-        moveStartIndex = null
-        val move = moveStart?.let { measure(it, start) }?.let { WristMove(sample.timestampNanos, it) }
-        trimToStillTail()
+        if (stillReported) trimToStillTail()
         return move
     }
 
@@ -104,12 +102,9 @@ class MoveSignatureTracker(
                     PRE_MOVE_NANOS
             }
         val move = window.drop(moveStart).takeWhile { it.timestampNanos <= endNanos }
-        if (pre.isEmpty() || move.size < MIN_MOVE_SAMPLES) return null
-        val g0 =
-            doubleArrayOf(pre.sumOf { it.x.toDouble() }, pre.sumOf { it.y.toDouble() }, pre.sumOf { it.z.toDouble() })
-                .map { it / pre.size }
-        val gMag = norm(g0[0], g0[1], g0[2])
-        if (gMag == 0.0) return null
+        val g0 = pre.takeIf { it.isNotEmpty() && move.size >= MIN_MOVE_SAMPLES }?.let(::mean)
+        val gMag = g0?.let { norm(it[0], it[1], it[2]) } ?: 0.0
+        if (g0 == null || gMag == 0.0) return null
         var r = worldFrame(g0[0] / gMag, g0[1] / gMag, g0[2] / gMag)
         val up = DoubleArray(move.size)
         for (i in move.indices) {
@@ -140,12 +135,12 @@ class MoveSignatureTracker(
 
     /** The gyroscope reading at [nanos], linearly interpolated (it runs at a different rate). */
     private fun gyroAt(nanos: Long): DoubleArray {
-        if (gyro.isEmpty()) return DoubleArray(3)
+        if (gyro.isEmpty()) return DoubleArray(AXES)
         while (gyroIndex + 1 < gyro.size && gyro[gyroIndex + 1].timestampNanos <= nanos) gyroIndex++
         val a = gyro[gyroIndex]
-        val b = gyro.getOrNull(gyroIndex + 1)
-        if (b == null || nanos <= a.timestampNanos) return doubleArrayOf(a.x.toDouble(), a.y.toDouble(), a.z.toDouble())
-        val f = (nanos - a.timestampNanos).toDouble() / (b.timestampNanos - a.timestampNanos)
+        val b = gyro.getOrNull(gyroIndex + 1) ?: a
+        val span = b.timestampNanos - a.timestampNanos
+        val f = if (span <= 0 || nanos <= a.timestampNanos) 0.0 else (nanos - a.timestampNanos).toDouble() / span
         return doubleArrayOf(a.x + (b.x - a.x) * f, a.y + (b.y - a.y) * f, a.z + (b.z - a.z) * f)
     }
 
@@ -161,6 +156,20 @@ class MoveSignatureTracker(
         private const val MAX_WINDOW_NANOS = 6_000_000_000L
         private const val MIN_MOVE_SAMPLES = 3
 
+        /** x, y, z. */
+        private const val AXES = 3
+        private const val NANOS_PER_SECOND = 1e9
+
+        /** Below this rotation angle (rad) a step is treated as no rotation. */
+        private const val NO_ROTATION = 1e-12
+
+        private fun mean(samples: List<AccelSample>) =
+            doubleArrayOf(
+                samples.sumOf { it.x.toDouble() } / samples.size,
+                samples.sumOf { it.y.toDouble() } / samples.size,
+                samples.sumOf { it.z.toDouble() } / samples.size,
+            )
+
         private fun norm(
             x: Double,
             y: Double,
@@ -170,7 +179,7 @@ class MoveSignatureTracker(
         private fun seconds(
             a: AccelSample,
             b: AccelSample,
-        ) = (b.timestampNanos - a.timestampNanos) / 1e9
+        ) = (b.timestampNanos - a.timestampNanos) / NANOS_PER_SECOND
 
         /** Rows are world x, y, z (z = up) in device coordinates. */
         private fun worldFrame(
@@ -199,9 +208,7 @@ class MoveSignatureTracker(
         ): Array<DoubleArray> {
             val speed = norm(w[0], w[1], w[2])
             val theta = speed * dt
-            if (theta <
-                1e-12
-            ) {
+            if (theta < NO_ROTATION) {
                 return arrayOf(
                     doubleArrayOf(1.0, 0.0, 0.0),
                     doubleArrayOf(0.0, 1.0, 0.0),
@@ -213,12 +220,19 @@ class MoveSignatureTracker(
             val k2 = times(k, k)
             val s = sin(theta)
             val c = 1 - cos(theta)
-            return Array(3) { i -> DoubleArray(3) { j -> (if (i == j) 1.0 else 0.0) + s * k[i][j] + c * k2[i][j] } }
+            return Array(AXES) { i ->
+                DoubleArray(AXES) { j -> identity(i, j) + s * k[i][j] + c * k2[i][j] }
+            }
         }
+
+        private fun identity(
+            i: Int,
+            j: Int,
+        ) = if (i == j) 1.0 else 0.0
 
         private fun times(
             a: Array<DoubleArray>,
             b: Array<DoubleArray>,
-        ) = Array(3) { i -> DoubleArray(3) { j -> a[i][0] * b[0][j] + a[i][1] * b[1][j] + a[i][2] * b[2][j] } }
+        ) = Array(AXES) { i -> DoubleArray(AXES) { j -> a[i][0] * b[0][j] + a[i][1] * b[1][j] + a[i][2] * b[2][j] } }
     }
 }

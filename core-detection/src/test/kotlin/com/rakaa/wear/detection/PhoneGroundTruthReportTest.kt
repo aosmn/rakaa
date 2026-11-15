@@ -46,6 +46,14 @@ class PhoneGroundTruthReportTest {
                         ).report(samples.first().timestampNanos),
                     )
                 }
+                if (loadGyro(traceId).isNotEmpty()) {
+                    // m7-15: the same trace with the gyro move signature feeding the state machine.
+                    println(
+                        "m7-12 $traceId (${log.prayer}, ${log.rakaat} rakaat), wizard profile + gyro move signature:",
+                    )
+                    val wizard = loadWizardProfile("wizard_20260822.csv")
+                    print(scoreAgainstPhone(traceId, wizard, withGyro = true).report(samples.first().timestampNanos))
+                }
             }
         }
 

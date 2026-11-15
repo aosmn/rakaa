@@ -10,7 +10,7 @@ package com.rakaa.wear.detection
 class GravityFilter(
     private val timeConstantSeconds: Double = GravityEstimator.DEFAULT_TIME_CONSTANT_SECONDS,
 ) {
-    private val g = DoubleArray(3)
+    private val g = DoubleArray(AXES)
     private var lastTimestampNanos: Long? = null
 
     /** Folds in one sample and returns the current gravity estimate (x, y, z). Don't keep the array. */
@@ -32,6 +32,7 @@ class GravityFilter(
     }
 
     private companion object {
+        const val AXES = 3 // x, y, z
         const val NANOS_PER_SECOND = 1e9
     }
 }

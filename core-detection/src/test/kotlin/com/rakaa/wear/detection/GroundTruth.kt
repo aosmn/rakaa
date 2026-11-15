@@ -130,13 +130,39 @@ suspend fun runTimedPipeline(
             CalibrationMatcher(profile),
             prayerType,
             onWindowClassified = { at, _ -> windowNanos = at },
-            gyro = gyro,
         )
     // process() emits a window's events right after classifying it, so each event is
     // stamped as it arrives; stamping after collecting would give them all the last window.
     val events = mutableListOf<TimedEvent>()
-    pipeline.process(samples.asFlow()).collect { events += TimedEvent(windowNanos, it) }
+    pipeline.process(samples.asFlow(), gyro).collect { events += TimedEvent(windowNanos, it) }
     return events
+}
+
+/**
+ * Scores the pipeline on [traceId] against its phone log: replays the trace with the
+ * first [dropNanos] of accelerometer samples removed (to shift the window phase, m7-15),
+ * with or without the trace's gyroscope ([withGyro]).
+ */
+suspend fun scoreAgainstPhone(
+    traceId: String,
+    profile: CalibrationProfile,
+    withGyro: Boolean,
+    dropNanos: Long = 0,
+): GroundTruthComparison {
+    val log = checkNotNull(loadPhoneSpells(traceId)) { "$traceId has no phone log" }
+    val anchor = checkNotNull(loadTraceAnchor(traceId)) { "$traceId has no wall-clock anchor" }
+    val all = loadTrace("${traceId}_accel.csv")
+    val samples = all.filter { it.timestampNanos >= all.first().timestampNanos + dropNanos }
+    val gyro = if (withGyro) loadGyro(traceId) else emptyList()
+    val sajdas =
+        runTimedPipeline(samples, loadTracePrayerType("${traceId}_metadata.csv"), profile, gyro)
+            .filter { it.event is PrayerEvent.SajdaDetected }
+            .map { it.atNanos }
+    return compareWithPhone(
+        log.sujoodOn(anchor, loadPhoneFixes(traceId)),
+        sajdas,
+        phoneStoppedAtNanos = log.stoppedOn(anchor),
+    )
 }
 
 /** A plain-text report: one line per phone sujood, then the watch's extras, times in seconds from the trace start. */
