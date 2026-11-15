@@ -96,3 +96,6 @@ Blocked by: m8-02-light-sujood-detector.md, m8-03-mobile-module-scaffold.md, m8-
   - Bugs found and fixed on the emulator: wrapped 54sp "Count complete" lines overlapped (big text now has a line height in proportion to its size), and the Too dark / no-sensor screens had no themed surface (dark text on grey).
 - **Open:** the real-prayer check (unticked above), plus m8-04's real starred-contact call during a count. Both need a real phone and a real prayer. Ask the user before using their phone.
 - **Tooling:** `.editorconfig` now sets `max_line_length = 120` to match detekt, so `ktlintFormat` no longer joins lines that detekt then rejects. The reformat only wrapped two watch test files.
+
+## Addendum (2026-11-15): first real prayers
+Two real 2-rakaat Fajr prayers on the user's Galaxy S22 Ultra (during m7-12's combined sessions) were each counted correctly: 4 sujood, 2 rakaat, light back for about 2.5 s between each pair. One room was 83 lux, the other 43 lux (dim). Sujood were held 2.6–3.7 s at 1–2 % of the room's light, far below the 40 % threshold. Still to check: a 4-rakaat prayer, and a real call from a starred contact during a count (m8-04).

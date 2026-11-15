@@ -34,6 +34,9 @@ A combined session gives a watch trace independent, timestamped sujood labels fr
 6. Copy the watch's `<traceId>_accel.csv` and `_metadata.csv` here, plus the phone's `<started>_spells.csv` from the same prayer renamed to **`<traceId>_phone_spells.csv`**.
 7. Run `./gradlew :core-detection:test --tests '*PhoneGroundTruthReportTest*' -i`. For each paired trace it prints, under the golden profile and the user's wizard profile, every phone sujood with the watch sajda that matched it (or `MISSED by the watch`), any `EXTRA` watch sajdas, and the median lag. Disagreements are where to look; the phone can be wrong too (a forward lean that shades it, a forehead off the sensor).
 
+**Paired traces so far:**
+- `20261115_145652_940`: Fajr, RIGHT, SNUG, phone at 43 lux. The phone counted 4 sujood correctly. The watch, under the wizard profile, confirmed only the first of each pair (2 matched, 2 missed): the sitting between sajdas and the tashahhud read as sujood at 0.95–1.00. **No golden test case yet**: the current pipeline gets it wrong, so it's the target for the next M7 fix rather than a regression guard. When a fix lands, add `_expected_events.csv` (SAJDA 1, SAJDA 2, RAKAA 1, SAJDA 1, SAJDA 2, then PRAYER_COMPLETE 2) and a `GoldenTraceTest` case.
+
 The trace's metadata must have `wallClockAnchorMs` and `elapsedAnchorNanos` (TraceRecorder writes them from m7-12 on), or the report can't line the two up.
 
 ## Progress against m1-03's acceptance criteria

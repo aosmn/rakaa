@@ -56,8 +56,9 @@ data class GroundTruthComparison(
 /**
  * Matches in time order: each phone sujood takes the first unmatched watch sajda
  * from [earlyNanos] before it starts to [lateNanos] after the light returned. The
- * watch confirms a sajda partway into the hold (after its sustained-hold time), and
- * the two wall clocks can differ by a fraction of a second.
+ * watch's sujood starts when the hands reach the ground, before the forehead
+ * shades the phone; it confirms partway into the hold; and the two wall clocks
+ * can differ by a fraction of a second.
  */
 fun compareWithPhone(
     phone: List<PhoneSujood>,
@@ -80,7 +81,9 @@ fun compareWithPhone(
     return GroundTruthComparison(matched, missed, unmatched)
 }
 
-const val DEFAULT_EARLY_NANOS = 1_000_000_000L
+// The watch can confirm well before the phone darkens: the hands reach the ground before the
+// forehead. Measured on the first combined prayers (2026-11-15): sujood onset 1.5-2 s ahead.
+const val DEFAULT_EARLY_NANOS = 3_000_000_000L
 const val DEFAULT_LATE_NANOS = 2_000_000_000L
 
 /** The phone's counted sujood, placed on a trace's timeline. */

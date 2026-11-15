@@ -67,3 +67,10 @@ Phone on the mat (debug build, spell log) and watch on the wrist, but the watch 
 - **What it confirms, independently of the watch's own data:** for this user at natural pace, the wrist's orientation during the sitting between sajdas is indistinguishable from sujood (confidence 0.98–0.99, not borderline). No single-window posture threshold can separate them, as m7-10's 2026-08-24 addendum suspected from watch-only data. The next approach needs a different signal: the movement of sitting up (variance or acceleration through the transition), or a multi-window pattern.
 - **Timing detail for any fix:** the watch leaves sujood within about 0.5 s of the phone seeing light return at the final rise of each pair (49.1 vs 49.1 s), so the clocks agree. But it **enters** sujood about 1.5 s before the phone goes dark (37–38 vs 39.7 s; 70–71 vs 72.6 s), consistent with the hands reaching the ground before the forehead.
 - **For next time:** record with **TraceRecorder** on the watch, so the prayer can be committed as a golden trace with these phone labels and replayed against candidate fixes.
+
+## Addendum (2026-11-15): first paired trace, and the matcher's early tolerance
+- **`20261115_145652_940`** (Fajr, recorded with TraceRecorder) is committed with `_phone_spells.csv`.
+  - Phone: 4 sujood at 30.0–33.6, 36.2–39.1, 64.0–67.6 and 70.5–73.7 s into the trace, at 43 lux.
+  - Report under the wizard profile: **2 matched, 2 missed, 0 extra**. The watch confirmed the first sajda of each pair and missed the second.
+  - The window timeline shows why: `SUJOOD` at 0.95–0.99 through the sitting between the sajdas (34–36 s, 67.6–70.5 s) and on into tashahhud (0.98 at 80 s). In rakaa 1 a few variance-gated windows appear only around the second descent (36.5–37, 38.5–39 s); in rakaa 2 there are none.
+- **Early tolerance raised from 1 s to 3 s.** In both combined prayers the watch's sujood starts 1.5–2 s before the phone darkens, because the hands reach the ground before the forehead. At 1 s, the real match at 62.0 s against phone sujood 3 (64.0 s) was split into a "miss" plus an "extra".
