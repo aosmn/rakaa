@@ -12,7 +12,9 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.rakaa.wear"
+        // Shared with the phone app (m8-01): the Wear Data Layer only links apps with one ID.
+        // The Kotlin namespace stays com.rakaa.wear.
+        applicationId = "com.rakaa"
         minSdk = 30
         targetSdk = 36
         versionCode = 1
