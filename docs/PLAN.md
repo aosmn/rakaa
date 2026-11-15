@@ -21,8 +21,11 @@ Implements [DESIGN-WEAROS.md](DESIGN-WEAROS.md). Standalone Wear OS app, Kotlin,
 ```
 rakaa-wear/
 ├── app/                    Wear OS app: UI, service, tiles, DI wiring (Hilt)
+├── mobile/                 Phone app (M8): light-sensor rakaa counter, Compose
+│                           Material 3, Hilt. Shares the `com.rakaa` app ID
 ├── core-detection/         Pure Kotlin (no Android): filters, features,
-│                           classifier, prayer state machine
+│                           classifier, prayer state machine; `light/` holds
+│                           the phone's light-sensor sujood detector (m8-02)
 ├── core-data/              Models + Proto DataStore repositories
 │                           (settings, calibration, history)
 └── core-detection/src/test/resources/traces/

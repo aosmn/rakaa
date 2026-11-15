@@ -16,4 +16,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "rakaa-wear"
 
-include(":app", ":core-detection", ":core-data")
+include(":app", ":mobile", ":core-detection", ":core-data")

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Rakaa</string>
+    <string name="setup_title">Rakaa counter</string>
+    <string name="reminder_footer">This counter is only a reminder. If you\'re sure of your count, follow your own count.</string>
+</resources>

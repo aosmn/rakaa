@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Crescent: an outer disc with a smaller disc subtracted (even-odd fill). The
+         subtracted disc is fully inside the outer one, internally tangent at (76,54).
+         That containment is what keeps this a single connected crescent instead of two
+         disjoint slivers (an earlier version had the inner disc poking outside the
+         outer one's edge, which is exactly what produced two separate shapes). -->
+    <path
+        android:fillColor="@color/ic_launcher_foreground"
+        android:fillType="evenOdd"
+        android:pathData="
+            M76,54
+            A22,22 0 1,1 32,54
+            A22,22 0 1,1 76,54
+            Z
+            M76,54
+            A19,19 0 1,1 38,54
+            A19,19 0 1,1 76,54
+            Z" />
+</vector>

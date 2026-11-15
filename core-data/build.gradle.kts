@@ -10,7 +10,8 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        minSdk = 30
+        // The lowest floor of its consumers: the phone app (29); the watch app is 30 (A6).
+        minSdk = 29
     }
 
     compileOptions {
