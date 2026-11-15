@@ -8,6 +8,8 @@ import com.rakaa.mobile.settings.CounterVibration
 import com.rakaa.wear.data.CounterHistoryProto
 import com.rakaa.wear.data.CounterSettingsProto
 import com.rakaa.wear.detection.light.CounterPrayer
+import com.rakaa.wear.detection.light.RejectReason
+import com.rakaa.wear.detection.light.SpellLog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
@@ -15,6 +17,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -40,14 +43,23 @@ class CounterViewModelTest {
     private val sensor = FakeLightSensor()
     private val dnd = FakeDnd()
     private val haptics = FakeHaptics()
+    private val spells = FakeSpellRecorder()
     private val settings = CounterSettingsRepository(InMemoryDataStore(CounterSettingsProto.getDefaultInstance()))
     private val history =
         CounterHistoryRepository(
             InMemoryDataStore(CounterHistoryProto.getDefaultInstance()),
             MutableClock(Instant.parse("2026-11-15T12:00:00Z")),
         )
+
+    /** Virtual time; the wall clock is 2026-11-15 12:00:00 UTC plus it, so both move together. */
+    private val clock =
+        object : CounterClock {
+            override fun nowMillis() = dispatcher.scheduler.currentTime
+
+            override fun wallMillis() = WALL_START + dispatcher.scheduler.currentTime
+        }
     private val viewModel by lazy {
-        CounterViewModel(sensor, { dispatcher.scheduler.currentTime }, haptics, dnd, settings, history)
+        CounterViewModel(sensor, clock, haptics, dnd, settings, history, spells)
     }
 
     @Before
@@ -357,6 +369,55 @@ class CounterViewModelTest {
         }
 
     @Test
+    fun `a finished count saves every spell in wall-clock time, rejected ones too`() =
+        test {
+            startCounting()
+            sensor.emit(SHADE) // a passing hand: too short
+            advanceTimeBy(300)
+            sensor.emit(ROOM)
+            runCurrent()
+            advanceTimeBy(1_000)
+            val firstShadeAt = currentTime
+            repeat(4) { sujood() }
+            runCurrent()
+
+            val log = spells.saved.single()
+            assertEquals(SpellLog.Ending.Complete, log.ending)
+            assertEquals(CounterPrayer.Fajr to 2, log.prayer to log.rakaat)
+            assertEquals(ROOM, log.roomLux, 0.0)
+            assertEquals(listOf(1, 2, 3, 4), log.counted.map { it.count })
+            assertEquals(RejectReason.TooShort, log.spells.first().reason)
+            val first = log.counted.first()
+            // The detector's times, mapped onto the wall clock: shade, then light back 1.5 s later.
+            val expected = WALL_START + firstShadeAt to WALL_START + firstShadeAt + 1_500
+            assertEquals(expected, first.startWallMillis to first.endWallMillis)
+        }
+
+    @Test
+    fun `a count ended early is saved as ended, and a too-dark start saves nothing`() =
+        test {
+            startCounting()
+            sujood()
+            viewModel.onBack()
+            viewModel.endSession()
+            runCurrent()
+            assertEquals(SpellLog.Ending.Ended, spells.saved.single().ending)
+            assertEquals(
+                1,
+                spells.saved
+                    .single()
+                    .counted.size,
+            )
+
+            viewModel.start(CounterPrayer.Fajr, 2)
+            runCurrent()
+            sensor.emit(3.0)
+            advanceTimeBy(COUNTDOWN_MILLIS + 1)
+            runCurrent()
+            assertEquals(1, spells.saved.size)
+        }
+
+    @Test
     fun `correcting with nothing to correct does nothing`() =
         test {
             assertNull(viewModel.correct(1))
@@ -367,5 +428,6 @@ class CounterViewModelTest {
         const val ROOM = 100.0
         const val SHADE = 5.0
         const val COUNTDOWN_MILLIS = 5_000L
+        val WALL_START: Long = Instant.parse("2026-11-15T12:00:00Z").toEpochMilli()
     }
 }

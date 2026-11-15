@@ -1,6 +1,7 @@
 package com.rakaa.wear.debug
 
 import android.content.Context
+import android.os.SystemClock
 import com.rakaa.wear.detection.AccelSample
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -49,6 +50,12 @@ class TraceRecorder
         private val accelSamples = mutableListOf<AccelSample>()
         private var currentMetadata: TraceMetadata? = null
 
+        // m7-12: wall-clock and elapsed-realtime time read together at the start, so the
+        // accel timestamps (elapsed-realtime nanos) map onto the wall clock the phone's
+        // spell log uses.
+        private var wallAnchorMillis = 0L
+        private var elapsedAnchorNanos = 0L
+
         private val _sampleCount = MutableStateFlow(0)
         val sampleCount: StateFlow<Int> = _sampleCount.asStateFlow()
 
@@ -58,6 +65,8 @@ class TraceRecorder
         fun startRecording(metadata: TraceMetadata) {
             accelSamples.clear()
             currentMetadata = metadata
+            wallAnchorMillis = System.currentTimeMillis()
+            elapsedAnchorNanos = SystemClock.elapsedRealtimeNanos()
             _sampleCount.value = 0
             _isRecording.value = true
         }
@@ -95,6 +104,8 @@ class TraceRecorder
                 writer.appendLine("strapFit,${metadata.strapFit}")
                 writer.appendLine("prayerType,${metadata.prayerType}")
                 writer.appendLine("expectedRakaat,${metadata.prayerType.expectedRakaat ?: "unspecified"}")
+                writer.appendLine("wallClockAnchorMs,$wallAnchorMillis")
+                writer.appendLine("elapsedAnchorNanos,$elapsedAnchorNanos")
             }
 
             return TraceFiles(

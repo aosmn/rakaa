@@ -8,12 +8,12 @@ sealed interface LightEvent {
     /** A dark spell counted as a sujood. [count] is the total this prayer, 1-based. */
     data class SujoodCounted(
         val count: Int,
+        val spell: DarkSpell,
     ) : LightEvent
 
-    /** A dark spell that ended without counting. [darkestShare] is its darkest reading as a share of the room. */
+    /** A dark spell that ended without counting. */
     data class SpellRejected(
-        val durationMillis: Long,
-        val darkestShare: Double,
+        val spell: DarkSpell,
         val reason: RejectReason,
     ) : LightEvent
 
@@ -26,6 +26,19 @@ sealed interface LightEvent {
 
     /** LS-27: the room got too dark to trust the count. Emitted at most once per prayer. */
     data object RoomWentDark : LightEvent
+}
+
+/**
+ * One dark spell, on the detector's clock (the times passed to
+ * [LightSujoodDetector.onReading]). [darkestShare] is its darkest reading as a
+ * share of the room. Used as ground truth for watch traces (m7-12).
+ */
+data class DarkSpell(
+    val startMillis: Long,
+    val endMillis: Long,
+    val darkestShare: Double,
+) {
+    val durationMillis: Long get() = endMillis - startMillis
 }
 
 enum class RejectReason { CountFull, TooShort, NotDarkEnough }

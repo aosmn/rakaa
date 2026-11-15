@@ -169,7 +169,7 @@ class LightSujoodDetector(
                 // A counted spell that continued after a flicker keeps its reference at the darkest it reached.
                 references[ref] = minOf(references[ref], share)
             }
-            if (!counted && countSujood(now - since, share)) counted = true
+            if (!counted && countSujood(DarkSpell(since, now, share))) counted = true
             prevDarkSince = since
             prevDarkest = darkest
             prevSpellReadings = spellReadings
@@ -180,29 +180,26 @@ class LightSujoodDetector(
     }
 
     /** Counts one sujood if it was long and (LS-26) dark enough. Returns whether it counted. */
-    private fun countSujood(
-        millis: Long,
-        share: Double,
-    ): Boolean {
+    private fun countSujood(spell: DarkSpell): Boolean {
         val inRakaa1 = count < 2
         val cut = if (learning && !inRakaa1) cutOff() else null
         val reason =
             when {
                 count >= maxSujood -> RejectReason.CountFull
-                millis < config.minSujoodMillis -> RejectReason.TooShort
-                cut != null && share > cut -> RejectReason.NotDarkEnough
+                spell.durationMillis < config.minSujoodMillis -> RejectReason.TooShort
+                cut != null && spell.darkestShare > cut -> RejectReason.NotDarkEnough
                 else -> null
             }
         if (reason != null) {
-            events += LightEvent.SpellRejected(millis, share, reason)
+            events += LightEvent.SpellRejected(spell, reason)
             return false
         }
-        if (learning && (!inRakaa1 || share <= REFERENCE_MAX)) {
-            references += share
+        if (learning && (!inRakaa1 || spell.darkestShare <= REFERENCE_MAX)) {
+            references += spell.darkestShare
             spellRef = references.lastIndex
         }
         count += 1
-        events += LightEvent.SujoodCounted(count)
+        events += LightEvent.SujoodCounted(count, spell)
         return true
     }
 
@@ -353,7 +350,7 @@ class LightSujoodDetector(
         // sujood carried on by a flicker was counted again.
         fun finish(d: Dip) {
             val end = d.end
-            if (end != null && !skipFirst) countSujood(end - d.start, d.darkest / room)
+            if (end != null && !skipFirst) countSujood(DarkSpell(d.start, end, d.darkest / room))
             skipFirst = false
         }
         for (x in readings) {

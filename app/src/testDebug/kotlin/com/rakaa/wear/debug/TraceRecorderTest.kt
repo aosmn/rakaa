@@ -1,6 +1,7 @@
 package com.rakaa.wear.debug
 
 import android.content.Context
+import android.os.SystemClock
 import androidx.test.core.app.ApplicationProvider
 import com.rakaa.wear.detection.AccelSample
 import org.junit.Assert.assertEquals
@@ -43,6 +44,24 @@ class TraceRecorderTest {
         assertTrue(metadataLines.contains("strapFit,SNUG"))
         assertTrue(metadataLines.contains("prayerType,DHUHR"))
         assertTrue(metadataLines.contains("expectedRakaat,4"))
+    }
+
+    @Test
+    fun `metadata anchors the trace to the wall clock, read at the start (m7-12)`() {
+        val wallBefore = System.currentTimeMillis()
+        val elapsedAtStart = SystemClock.elapsedRealtimeNanos()
+        recorder.startRecording(TraceMetadata(Wrist.RIGHT, StrapFit.SNUG, PrayerType.FAJR))
+        val wallAfter = System.currentTimeMillis()
+        recorder.addSample(AccelSample(timestampNanos = 1_000L, x = 0f, y = 0f, z = 0f))
+
+        val metadata =
+            recorder
+                .stopRecording()
+                .metadataCsv
+                .readLines()
+                .associate { it.substringBefore(',') to it.substringAfter(',') }
+        assertTrue(metadata.getValue("wallClockAnchorMs").toLong() in wallBefore..wallAfter)
+        assertEquals(elapsedAtStart, metadata.getValue("elapsedAnchorNanos").toLong())
     }
 
     @Test

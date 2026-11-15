@@ -4,7 +4,9 @@ import com.rakaa.mobile.counter.AndroidLightSensor
 import com.rakaa.mobile.counter.CounterClock
 import com.rakaa.mobile.counter.CounterHaptics
 import com.rakaa.mobile.counter.ElapsedRealtimeCounterClock
+import com.rakaa.mobile.counter.FileSpellRecorder
 import com.rakaa.mobile.counter.LightSensor
+import com.rakaa.mobile.counter.SpellRecorder
 import com.rakaa.mobile.counter.VibratorHaptics
 import dagger.Binds
 import dagger.Module
@@ -22,4 +24,7 @@ abstract class CounterModule {
 
     @Binds
     abstract fun bindCounterHaptics(impl: VibratorHaptics): CounterHaptics
+
+    @Binds
+    abstract fun bindSpellRecorder(impl: FileSpellRecorder): SpellRecorder
 }

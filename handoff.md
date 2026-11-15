@@ -208,6 +208,8 @@ New `androidx.wear.tiles`/`androidx.wear.protolayout` dependencies (no `protolay
 
 ## How to resume implementation work
 
+**Ground truth for the watch (m7-12, built 2026-11-15):** the phone (debug build) now saves each count's dark-spell times, and the watch's TraceRecorder anchors its traces to the wall clock. `PhoneGroundTruthReportTest` lines them up and reports, per phone sujood, whether the watch matched, missed it, or added an extra. **The next real step for M7 is one real prayer with both devices**: watch TraceRecorder on the wrist, phone counter on the mat, as in `traces/MANIFEST.md`. Commit the pair and read the report; that's the independent evidence m7-10 and m7-04 have been missing.
+
 **Phone app (M8):** the only open items are the two real-world checks in the M8 section. Beyond v1, see each m8 story's "not ported" notes: Setup's early too-dark warning, count position/brightness/Symbols, Full day, and resuming after process death. A phone↔watch link (the reason for the shared ID) isn't designed yet; it needs a story first. On the watch side, everything below still applies.
 
 Each story in `docs/stories/` is self-contained. To pick one up: `/implement-story <story-id>` (e.g. `/implement-story m5-04-history-screen`). The skill definition is at `.claude/skills/implement-story/SKILL.md` — it reads the story, checks dependencies, writes tested code respecting the module boundaries in `PLAN.md`, and closes the loop by ticking boxes in the story file and `docs/stories/README.md`.

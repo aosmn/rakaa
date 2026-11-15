@@ -20,6 +20,22 @@ Labels are generated offline from the accel signal + prayer structure per trace,
 | 20260816_153025_222 | alaa | RIGHT | SNUG | ASR | 267.8s (~4.5 min) | yes |
 | 20260816_153730_289 | alaa | RIGHT | SNUG | DHUHR | 386.6s (~6.4 min) | yes |
 
+## Recording with the phone as ground truth (m7-12)
+
+A combined session gives a watch trace independent, timestamped sujood labels from the phone's light sensor. Both apps must be **debug builds** (the phone only saves its spell log in debug builds).
+
+1. **Watch:** open TraceRecorder, set Prayer, Wrist and Strap, then **Start recording**.
+2. **Phone:** open Rakaa, tap the same prayer, and place the phone face-up with its top edge where your forehead lands. Step back during the countdown.
+3. Pray normally, without touching either device.
+4. After salam: tap the phone (Count complete), then **Stop & save** on the watch.
+5. Pull both files with the SDK's adb:
+   - watch: `adb -s <watch> pull /sdcard/Android/data/com.rakaa/files/traces/`
+   - phone: `adb -s <phone> pull /sdcard/Android/data/com.rakaa/files/spells/`
+6. Copy the watch's `<traceId>_accel.csv` and `_metadata.csv` here, plus the phone's `<started>_spells.csv` from the same prayer renamed to **`<traceId>_phone_spells.csv`**.
+7. Run `./gradlew :core-detection:test --tests '*PhoneGroundTruthReportTest*' -i`. For each paired trace it prints, under the golden profile and the user's wizard profile, every phone sujood with the watch sajda that matched it (or `MISSED by the watch`), any `EXTRA` watch sajdas, and the median lag. Disagreements are where to look; the phone can be wrong too (a forward lean that shades it, a forehead off the sensor).
+
+The trace's metadata must have `wallClockAnchorMs` and `elapsedAnchorNanos` (TraceRecorder writes them from m7-12 on), or the report can't line the two up.
+
 ## Progress against m1-03's acceptance criteria
 
 - **≥15 labeled traces**: 13 collected, 12 labeled (the 6 newest all gained golden files as part of the `PrayerStateMachine` flicker-tolerance fix's on-device confirmation — see `m2-04`'s addendum and `GoldenTraceTest`). 2 more traces, 1 more label needed (the remaining unlabeled one is the LEFT-wrist trace below, blocked on left-wrist calibration, not just unlabeled by omission).

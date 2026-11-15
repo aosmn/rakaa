@@ -47,6 +47,8 @@ class LightSujoodDetectorTest {
         fun counted() = events.filterIsInstance<SujoodCounted>().map { it.count }
 
         fun rejected() = events.filterIsInstance<SpellRejected>().map { it.reason }
+
+        fun countedSpells() = events.filterIsInstance<SujoodCounted>().map { it.spell }
     }
 
     @Test
@@ -248,6 +250,35 @@ class LightSujoodDetectorTest {
         p.at(62_000, 8.0)
         assertEquals(8.0, p.detector.room, 0.0)
         assertTrue(p.detector.roomWentDark)
+    }
+
+    @Test
+    fun `counted and rejected spells carry their start, end and darkest share`() {
+        val p = Prayer()
+        p.spell(1_000, 2_500)
+        p.spell(6_000, 300, lux = 20.0)
+        assertEquals(listOf(DarkSpell(1_000, 3_500, 0.05)), p.countedSpells())
+        val rejected = p.events.filterIsInstance<SpellRejected>().single()
+        assertEquals(DarkSpell(6_000, 6_300, 0.2), rejected.spell)
+    }
+
+    @Test
+    fun `a flicker-merged spell starts where the first part did`() {
+        val p = Prayer()
+        p.spell(1_000, 500) // too short alone
+        p.at(1_600, DEEP) // flicker
+        p.at(2_500, ROOM)
+        assertEquals(listOf(DarkSpell(1_000, 2_500, 0.05)), p.countedSpells())
+    }
+
+    @Test
+    fun `a sujood replayed after a light-off keeps its own times`() {
+        val p = Prayer()
+        p.at(1_000, 20.0)
+        p.at(20_000, 2.0)
+        p.at(22_000, 20.0)
+        p.at(62_000, 20.0)
+        assertEquals(listOf(DarkSpell(20_000, 22_000, 0.1)), p.countedSpells())
     }
 
     private companion object {

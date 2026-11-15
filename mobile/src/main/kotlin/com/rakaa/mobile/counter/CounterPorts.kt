@@ -23,9 +23,13 @@ interface LightSensor {
     fun readings(): Flow<Double>
 }
 
-/** Monotonic time for the counter, in millis. Elapsed realtime on a phone, virtual time in tests. */
-fun interface CounterClock {
+/** The counter's clocks, in millis. Elapsed realtime and wall time on a phone, virtual time in tests. */
+interface CounterClock {
+    /** Monotonic: the detector's timeline. */
     fun nowMillis(): Long
+
+    /** Wall clock: anchors the spell log (m7-12) to the watch trace's timeline. */
+    fun wallMillis(): Long
 }
 
 /** Optional haptics, never sound: a short tick per sujood and a longer pulse at the end. */
@@ -73,6 +77,8 @@ class ElapsedRealtimeCounterClock
     @Inject
     constructor() : CounterClock {
         override fun nowMillis(): Long = SystemClock.elapsedRealtime()
+
+        override fun wallMillis(): Long = System.currentTimeMillis()
     }
 
 class VibratorHaptics

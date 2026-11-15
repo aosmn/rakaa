@@ -15,6 +15,7 @@ import com.rakaa.wear.detection.light.LightEvent
 import com.rakaa.wear.detection.light.LightSujoodDetector
 import com.rakaa.wear.detection.light.RoomCalibration
 import com.rakaa.wear.detection.light.RoomCalibrator
+import com.rakaa.wear.detection.light.SpellLog
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
@@ -53,6 +54,7 @@ data class SetupState(
 @HiltViewModel
 @Suppress("TooManyFunctions") // one public function per user action on the counter, plus the steps of a count
 class CounterViewModel
+    @Suppress("LongParameterList") // its injected collaborators; a holder object would only hide them
     @Inject
     constructor(
         private val sensor: LightSensor,
@@ -61,6 +63,7 @@ class CounterViewModel
         private val dnd: PhoneDnd,
         private val settingsRepository: CounterSettingsRepository,
         private val history: CounterHistoryRepository,
+        private val spellRecorder: SpellRecorder,
     ) : ViewModel() {
         private val _stage = MutableStateFlow<CounterStage>(CounterStage.Setup)
         val stage: StateFlow<CounterStage> = _stage.asStateFlow()
@@ -82,6 +85,9 @@ class CounterViewModel
 
         /** The history entry of the current count, for corrections. */
         private var historyId: String? = null
+
+        /** The current count's dark spells (m7-12), from counting until it ends. */
+        private var spellLog: SpellLogBuilder? = null
 
         /** Called on resume: the user may be back from the system's DND access page. */
         fun refreshDndAccess() {
@@ -141,6 +147,7 @@ class CounterViewModel
         /** Cancel on the countdown, End in "End counting?", Done after the count, Back from Too dark. */
         fun endSession() {
             session?.cancel()
+            if (_stage.value is CounterStage.Counting) saveSpellLog(SpellLog.Ending.Ended)
             moveTo(CounterStage.Setup)
         }
 
@@ -178,6 +185,13 @@ class CounterViewModel
 
         override fun onCleared() {
             if (_stage.value.inPrayer) dnd.stop()
+        }
+
+        private fun saveSpellLog(ending: SpellLog.Ending) {
+            val log = spellLog?.build(ending) ?: return
+            spellLog = null
+            // Its own coroutine, so ending the count (which cancels the session) can't cut it short.
+            viewModelScope.launch { spellRecorder.save(log) }
         }
 
         private fun moveTo(next: CounterStage) {
@@ -218,11 +232,14 @@ class CounterViewModel
             settings: CounterSettings,
             roomLux: Double,
         ): Boolean {
-            val detector =
-                LightSujoodDetector(settings.detectionConfig(), counted.maxSujood, roomLux, clock.nowMillis())
+            val config = settings.detectionConfig()
+            val start = clock.nowMillis()
+            val detector = LightSujoodDetector(config, counted.maxSujood, roomLux, start)
+            val log = SpellLogBuilder(counted, config, roomLux, clock.wallMillis(), start).also { spellLog = it }
             val lastSujood = CompletableDeferred<Unit>()
 
             fun handle(events: List<LightEvent>) {
+                events.forEach(log::add)
                 events.filterIsInstance<LightEvent.SujoodCounted>().forEach { event ->
                     onSujood(counted, event.count, settings.vibration)
                     if (event.count == counted.maxSujood) lastSujood.complete(Unit)
@@ -262,6 +279,7 @@ class CounterViewModel
             roomWentDark: Boolean,
         ) {
             if (settings.vibration != CounterVibration.Off) haptics.endPulse()
+            saveSpellLog(SpellLog.Ending.Complete)
             // Saved before Count complete shows, so a crash still leaves a record
             // and a quick correction always has an entry to update.
             historyId = history.add(counted.prayer, counted.rakaat, detected = counted.maxSujood)

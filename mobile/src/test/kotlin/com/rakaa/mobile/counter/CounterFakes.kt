@@ -3,6 +3,7 @@ package com.rakaa.mobile.counter
 import androidx.datastore.core.DataStore
 import com.rakaa.mobile.dnd.NoDndAccessException
 import com.rakaa.mobile.dnd.PhoneDnd
+import com.rakaa.wear.detection.light.SpellLog
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -56,6 +57,14 @@ class FakeHaptics : CounterHaptics {
 
     override fun endPulse() {
         endPulses++
+    }
+}
+
+class FakeSpellRecorder : SpellRecorder {
+    val saved = mutableListOf<SpellLog>()
+
+    override suspend fun save(log: SpellLog) {
+        saved += log
     }
 }
 
